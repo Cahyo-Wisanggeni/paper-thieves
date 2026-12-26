@@ -8,6 +8,12 @@
 <meta name="theme-color" content="#D8183F">
 <meta name="description" content="Kirim kartunya. Curi lukisannya. Kabur sebelum mereka sadar.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23D8183F' d='M1 3l29-2 1 28-28 2z'/%3E%3Cpath fill='%23fff' d='M4 11l24-3c1 8-3 13-8 13l-4 4-4-4C8 21 4 18 4 11z'/%3E%3Cpath fill='%23151519' d='M8 14l6 1-1 3c-3 0-5-1-5-4zm16-1l-6 2 1 3c3 0 5-2 5-5z'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Paper Thieves">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,14 +28,14 @@
     <div id="masks" role="radiogroup" aria-label="Pilih topeng"></div>
     <p id="repline"></p>
     <div class="go"><button id="solo" class="big">Main solo<small>lawan 7 bot</small></button><button id="online" class="big alt" hidden>Main online<small>sampai 8 pemain</small></button></div>
-    <div class="row"><button id="how">Cara main</button><button id="room" hidden>Ruang teman</button></div>
+    <div class="row"><button id="how">Cara main</button><button id="room" hidden>Ruang teman</button><button class="fs">Layar penuh</button></div>
   </div>
 </section>
 
 <div id="hud" hidden>
   <div id="cash"><b id="money">Rp0</b><span><i id="inc"></i><i id="pos"></i></span></div>
   <div id="clock"><b id="time">6:00</b></div>
-  <div class="tools"><button id="mute" aria-label="Suara"></button><button id="quit" aria-label="Keluar"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+  <div class="tools"><button class="fs" aria-label="Layar penuh"><svg viewBox="0 0 24 24"><path/></svg></button><button id="mute" aria-label="Suara"></button><button id="quit" aria-label="Keluar"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
   <div id="status" hidden></div>
   <div id="left"><div id="goal" hidden></div><div id="feed" aria-live="polite"></div></div>
   <div id="shop" hidden>

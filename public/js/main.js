@@ -41,11 +41,13 @@ fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).the
 
 function start(m, room, n = 1) {
   au.wake(); au.sfx('click'); mode = m; roundRep = 0;
+  // Di HP, bermain langsung layar penuh dan mendatar, kecuali pemain pernah mematikannya.
+  if (touch && n === 1 && canFs && !inFs() && !installed() && store.get('fs', true)) enterFs();
   const cb = { open: enter, full: () => { if (m === 'online' && n < 6) start(m, room, n + 1); else fail('Ruang itu sudah penuh.'); }, close: r => fail(r === 'gagal' ? 'Tidak bisa tersambung ke server.' : 'Sambungan terputus.') };
   if (m === 'solo') { G = new Local(look, adj); enter(); } else { $('repline').textContent = 'Menyambungkan...'; G = new Net(m === 'room' ? 'r-' + room : 'publik-' + n, look, adj, cb); }
 }
 function fail(t) { leave(); $('repline').textContent = t; }
-function enter() { play = true; W.cam.on = 0; W.fx = []; $('menu').hidden = $('over').hidden = true; $('hud').hidden = false; $('feed').replaceChildren(); $('cut').replaceChildren(); au.startMusic(); step = taught ? 9 : 0; }
+function enter() { play = true; W.cam.on = 0; W.fx = []; $('menu').hidden = $('over').hidden = true; $('hud').hidden = false; $('feed').replaceChildren(); $('cut').replaceChildren(); au.startMusic(); step = taught ? 9 : 0; if (touch) setTimeout(() => { if (play && innerHeight > innerWidth) feed('Putar HP ke posisi mendatar supaya pandangan lebih luas.', 'g'); }, 900); }
 function leave() { play = false; if (G) G.close(); G = null; au.stopMusic(); $('hud').hidden = $('over').hidden = true; $('cut').replaceChildren(); $('menu').hidden = false; menu(); }
 $('tomenu').onclick = leave;
 $('quit').onclick = () => { dialog('<h3>Keluar dari kota?</h3><p>Reputasi yang sudah kamu dapat tetap tersimpan.</p><div class="opt"><button class="y" id="yes">Keluar</button></div>', () => { $('yes').onclick = () => { $('dlg').close(); leave(); }; }); };
@@ -53,9 +55,25 @@ $('again').onclick = () => { au.sfx('click'); $('over').hidden = true; if (G && 
 const muteIcon = () => { $('mute').innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9.500v5h4l5 4v-13l-5 4z" fill="#fff"/>${sound ? '<path d="M16.500 9q2 3 0 6M19 6.500q4 5.500 0 11"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`; }; muteIcon(); au.setSound(sound);
 $('mute').onclick = () => { sound = !sound; store.set('sound', sound); au.wake(); au.setSound(sound); muteIcon(); };
 
+// ---------- Layar penuh ----------
+const root = document.documentElement, touch = matchMedia('(pointer: coarse)').matches, goFs = root.requestFullscreen || root.webkitRequestFullscreen, canFs = !!goFs && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? false);
+const inFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement), installed = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || (matchMedia('(display-mode: fullscreen)').matches && !inFs());
+async function enterFs() { try { await goFs.call(root, { navigationUI: 'hide' }); } catch { return false; } if (touch) try { await screen.orientation.lock('landscape'); } catch { /* perangkat ini tidak bisa mengunci arah layar */ } return true; }
+async function toggleFs() {
+  au.wake(); au.sfx('click');
+  if (inFs()) { store.set('fs', false); (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  if (canFs && await enterFs()) { store.set('fs', true); return; }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent); dialog(`<h3>Layar penuh</h3>${ios ? '<p>Safari di iPhone tidak mengizinkan tombol layar penuh. Caranya lewat Layar Utama:</p><ol><li>Tekan tombol <b>Bagikan</b> di Safari.</li><li>Pilih <b>Tambahkan ke Layar Utama</b>.</li><li>Buka Paper Thieves dari ikonnya, lalu putar HP ke posisi mendatar.</li></ol>' : '<p>Browser ini menolak layar penuh. Di laptop, coba tekan F11. Di HP, pilih <b>Tambahkan ke layar utama</b> dari menu browser, lalu buka dari ikonnya.</p>'}`);
+}
+const fsBtns = document.querySelectorAll('.fs');
+function syncFs() { const on = inFs(); for (const b of fsBtns) { b.hidden = installed(); const p = b.querySelector('path'); if (p) { p.setAttribute('d', on ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'); b.setAttribute('aria-label', on ? 'Keluar dari layar penuh' : 'Layar penuh'); } else b.textContent = on ? 'Keluar layar penuh' : 'Layar penuh'; } }
+for (const b of fsBtns) b.onclick = toggleFs; for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, syncFs); syncFs();
+// Tombol yang baru diklik jangan ikut tertekan oleh Spasi atau Enter saat bermain.
+document.querySelector('.tools').addEventListener('click', () => document.activeElement && document.activeElement.blur());
+
 // ---------- Kontrol ----------
 const keys = new Set(), stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, KEY = { KeyE: 'a', Enter: 'a', KeyF: 'h', KeyJ: 'h', Space: 'd', ShiftLeft: 'd', KeyQ: 'c', KeyK: 'c', Digit1: 'g', Digit2: 'i', Digit3: 'u' };
-addEventListener('keydown', e => { if (!play || $('dlg').open || !$('over').hidden) return; if (/^(Arrow|Key[WASD]|Space)/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code); if (KEY[e.code]) { e.preventDefault(); act(KEY[e.code]); } });
+addEventListener('keydown', e => { if (!play || $('dlg').open || !$('over').hidden || e.ctrlKey || e.metaKey || e.altKey) return; if (/^(Arrow|Key[WASD]|Space)/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code); if (KEY[e.code]) { e.preventDefault(); act(KEY[e.code]); } });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); endStick(); });
 function act(c) { if (!G || !G.view || G.view.ph !== 'main') return; au.wake(); G.act(c); }
 document.querySelectorAll('#pad button,#shop button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); act(b.dataset.a); if (navigator.vibrate) navigator.vibrate(8); }));
@@ -135,7 +153,7 @@ function hud(v, me, dt) {
   const home = gi === me; $('shop').hidden = !home || v.ph !== 'main'; if (home) { const c = [Math.max(100, inc * 9), Math.max(160, inc * 14)].map(n => Math.round(n / 10) * 10), ex = D.EXPAND[GA.o]; [...$('shop').children].forEach((b, i) => { const pr = i < 2 ? c[i] : ex; b.hidden = !pr; if (pr) { set(b.children[1], rp(pr)); b.classList.toggle('off', cash < pr); } }); }
   const S = $('status'); let m = '', bad = false; const th = v.p.findIndex(q => q[F.cg] === me);
   if (p[F.stun] > 0) { m = 'Kamu tersungkur!'; bad = true; } else if (th >= 0) { m = `${W.name(v.p[th])} membawa kabur karyamu!`; bad = true; } else if (GA.c >= 0) { const q = v.p[GA.c]; m = q[F.prep] > 0 ? `${W.name(q)} datang dalam ${Math.ceil(q[F.prep])}` : `Jaga galerimu! ${Math.ceil(q[F.win])}`; bad = true; } else if (p[F.card] >= 0) m = p[F.prep] > 0 ? `Pertunjukan dimulai dalam ${Math.ceil(p[F.prep])}` : carry ? 'Bawa pulang untuk hadiah 3x!' : `Curi sekarang! ${Math.ceil(p[F.win])}`; else if (carry) m = 'Bawa pulang!';
-  S.hidden = !m; if (m) { set(S, m); S.className = bad ? 'bad' : ''; } $('goal').hidden = !goal; set($('goal'), goal); W.inset.t = m || goal ? 150 : 110; W.inset.b = 40; au.setHeat(carry || th >= 0 || p[F.card] >= 0 || GA.c >= 0 ? 1 : 0);
+  S.hidden = !m; if (m) { set(S, m); S.className = bad ? 'bad' : ''; } $('goal').hidden = !goal; set($('goal'), goal); W.inset.t = W.H < 520 ? (m ? 104 : 64) : m || goal ? 150 : 110; W.inset.b = 40; au.setHeat(carry || th >= 0 || p[F.card] >= 0 || GA.c >= 0 ? 1 : 0);
 }
 
 let last = performance.now();
@@ -143,7 +161,7 @@ function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(.1, (now - last) / 1000); last = now; if (!play || !G) return;
   if (!($('dlg').open && G.solo)) { readInput(); G.frame(dt); } if (!play || !G.view) return; const v = G.view, me = G.me; for (const e of G.events()) onEvent(e, v, me); if (!play) return; hud(v, me, dt); W.frame(v, me, dt, G.self);
 }
-addEventListener('resize', () => W.resize());
+new ResizeObserver(() => W.resize()).observe($('cv'));
 document.fonts.load('20px "Bowlby One"'); document.fonts.load('italic 900 20px "Barlow Condensed"');
 menu(); requestAnimationFrame(loop);
 if (location.hostname === 'localhost') window.__pt = { get G() { return G; }, W, F, D };
