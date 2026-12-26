@@ -68,3 +68,27 @@ test('seruduk, api, dan terkam menjatuhkan lawan, tetapi tidak saat membawa kary
 test('perisai menahan pukulan', () => { const S = duel(8, 50); S.act(0, 's'); S.act(1, 'h'); assert.equal(S.p[0].stun, 0); });
 test('hipnotis menghentikan lawan tanpa menjatuhkan karya', () => { const S = duel(9); S.p[1].carry = { g: 2, s: 0, id: 0, k: 0 }; S.act(0, 's'); S.input(1, 1, 0); const x = S.p[1].x; run(S, 1); assert.ok(Math.abs(S.p[1].x - x) < 2); assert.ok(S.p[1].carry); });
 test('pisang mengenai lawan, bukan pemiliknya', () => { const S = duel(10); S.act(0, 's'); run(S, .3); assert.equal(S.p[0].stun, 0); put(S, 1, -400, 380); run(S, .1); assert.ok(S.p[1].stun > 0); assert.equal(S.bn.length, 0); });
+
+// ---------- Tim ----------
+function squad(x = 2) { const S = new Sim(seeded(9), { team: x }); S.p.forEach(p => { p.human = true; }); S.drain(); S.t = 20; S.sched = []; S.g.forEach(g => { g.shield = 0; }); return S; }
+test('2v2, 3v3, dan 4v4 membuka kursi yang benar', () => { for (const x of [2, 3, 4]) { const S = new Sim(seeded(1), { team: x }); assert.equal(S.p.filter(p => !p.off).length, x * 2); assert.equal(S.p.filter(p => !p.off && p.team === 0).length, x); let n = 0; while (S.seat(0, 0) >= 0) n++; assert.equal(n, x * 2); } });
+test('pemain baru diseimbangkan ke dua tim, atau ke sisi yang dipilih', () => { const S = new Sim(seeded(1), { team: 3 }); const a = S.p[S.seat(0, 0)].team, b = S.p[S.seat(1, 0)].team; assert.notEqual(a, b); const Z = new Sim(seeded(1), { team: 3 }); assert.deepEqual([1, 1, 1].map(() => Z.p[Z.seat(0, 0, 1)].team), [1, 1, 1]); assert.equal(Z.p[Z.seat(0, 0, 1)].team, 0); });
+test('teman setim tidak bisa dipukul, dicuri, dikirimi kartu, atau kena perangkap', () => {
+  const S = squad(); S.store(2, 7); atArt(S, 0, 2); assert.equal(S.act(0, 'a'), false); assert.equal(S.act(0, 'c'), false);
+  put(S, 2, S.p[0].x + 40, S.p[0].y); S.act(0, 'h'); assert.equal(S.p[2].stun, 0); S.g[2].traps.push({ kind: 1, x: S.p[0].x, y: S.p[0].y, life: 99 }); run(S, .2); assert.equal(S.p[0].stun, 0);
+  put(S, 4, S.p[0].x + 40, S.p[0].y); S.p[0].hitCd = 0; S.act(0, 'h'); assert.ok(S.p[4].stun > 0);
+});
+test('curian boleh diantar ke galeri teman setim', () => { const S = squad(); S.store(4, 7); atArt(S, 0, 4); S.act(0, 'a'); run(S, 1); assert.ok(S.p[0].carry); put(S, 0, ...S.homeOf(2)); run(S, .1); assert.equal(S.p[0].carry, null); assert.equal(S.g[2].slots[0].k, 7); assert.equal(S.p[0].steals, 1); });
+test('ronde tim penuh dengan bot berjalan sampai selesai', () => { for (const x of [2, 3, 4]) { const S = new Sim(seeded(x), { team: x }); let n = 0; while (S.phase === 'main') { S.step(1 / 30); for (const e of S.drain()) if (e.e === 'steal') { n++; assert.notEqual(S.p[e.p].team, S.p[e.g].team); } } assert.equal(S.rank.length, x * 2); assert.ok(n > 3, `${x}v${x}: ${n} curian`); } });
+
+// ---------- Kejadian malam, buronan, tingkat bot, dan sambungan ----------
+test('lelang kilat memotong harga', () => { const S = quiet(); S.sched = []; S.begin(1); S.lots.forEach((l, i) => { l.k = i ? -1 : 0; }); const [x, y] = D.lotPos(0, S.t); put(S, 0, x * 1.2, y * 1.2); assert.ok(S.act(0, 'a')); assert.equal(S.p[0].cash, 250); });
+test('karya di truk diambil, jatuh saat dipukul, lalu bisa diantar orang lain', () => {
+  const S = quiet(); S.sched = []; S.begin(2); const o = S.loot; put(S, 0, o.x, o.y + 20); assert.ok(S.act(0, 'a')); run(S, 1.4); assert.equal(S.p[0].carry.g, -1);
+  put(S, 1, S.p[0].x + 40, S.p[0].y); S.act(1, 'h'); assert.equal(S.p[0].carry, null); assert.equal(S.loot.by, -1); put(S, 1, S.loot.x, S.loot.y); S.act(1, 'a'); run(S, 1); assert.ok(S.p[1].carry);
+  put(S, 1, ...S.homeOf(1)); assert.ok(kinds(run(S, .1)).includes('lootwin')); assert.equal(S.loot, null); assert.ok(S.g[1].slots[0]); assert.equal(S.evn, null);
+});
+test('ronde selesai saat karya truk sedang dibawa', () => { const S = quiet(); S.sched = []; S.begin(2); S.loot.by = 0; S.p[0].carry = { g: -1, s: 0, id: S.loot.id, k: S.loot.k, card: false }; S.left = .01; run(S, .1); assert.equal(S.phase, 'end'); });
+test('dua kejadian berbeda muncul tiap ronde, dan pemimpin jadi buronan', () => { const S = new Sim(seeded(4)); const ev = []; while (S.phase === 'main') { S.step(1 / 30); ev.push(...S.drain()); } const k = ev.filter(e => e.e === 'event').map(e => e.k); assert.equal(k.length, 2); assert.notEqual(k[0], k[1]); assert.ok(ev.some(e => e.e === 'wanted')); });
+test('mencuri dari buronan memberi bonus', () => { const S = quiet(); S.sched = []; S.store(1, 4); S.wanted = 1; atArt(S, 0, 1); S.act(0, 'a'); run(S, 1); put(S, 0, ...S.homeOf(0)); const e = run(S, .1).find(e => e.e === 'steal'); assert.equal(e.wt, 1); assert.equal(e.r, 38); assert.equal(e.cash, 360); });
+test('kursi yang putus dijaga, tidak bisa diambil orang, dan bisa kembali', () => { const S = new Sim(seeded(5), { team: 2 }); const a = S.seat(3, 1); S.hold(a); assert.equal(S.p[a].human, false); let n = 0; while (S.seat(0, 0) >= 0) n++; assert.equal(n, 3); assert.ok(S.back(a)); assert.equal(S.p[a].look, 3); assert.ok(S.p[a].human); assert.equal(S.back(a), false); });

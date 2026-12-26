@@ -1,8 +1,16 @@
 # Paper Thieves
 
-Game pencurian galeri seni bergaya potongan kertas. Main solo lawan 7 bot, atau online sampai 8 pemain.
+Game pencurian galeri seni bergaya potongan kertas. Main solo lawan bot, atau online sampai 8 pemain, dalam mode bebas atau tim 2v2, 3v3, dan 4v4.
 
 **Main sekarang:** https://paper-thieves.mainkartu.workers.dev
+
+## Fitur
+- **Mode:** bebas (8 pemain) atau tim 2v2, 3v3, 4v4. Teman setim aman dari pukulan dan curian, dan curian boleh diantar ke galeri mereka.
+- **Kejadian malam:** dua kali per ronde, dipilih dari listrik padam, lelang kilat, dan truk mogok.
+- **Buronan:** pemimpin peringkat ditandai. Mencuri darinya memberi bonus.
+- **Bot:** Santai, Normal, Ganas. Di mode solo dan ruang teman.
+- **Sambung ulang:** kalau putus, bot menjaga kursi selama 45 detik.
+- **Tautan ruang:** `/#ruang-kode` atau `/#ruang-kode-3v3`.
 
 ## Kontrol
 | | Laptop | HP (mendatar) |
