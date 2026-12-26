@@ -26,8 +26,10 @@ export const incomeOf = k => RARITY[ART[k].r].inc;
 
 export const LOOKS = [
   { n: 'Rubah', rep: 0 }, { n: 'Kucing', rep: 0 }, { n: 'Gagak', rep: 0 }, { n: 'Kelinci', rep: 0 },
-  { n: 'Serigala', rep: 150 }, { n: 'Hantu', rep: 400 }, { n: 'Kancil', rep: 900 }, { n: 'Naga', rep: 1800 },
-  { n: 'Panda', rep: 75 }, { n: 'Kobra', rep: 600 }, { n: 'Monyet', rep: 250 }, { n: 'Harimau', rep: 1300 },
+  { n: 'Serigala', rep: 0 }, { n: 'Hantu', rep: 300 }, { n: 'Kancil', rep: 400 }, { n: 'Naga', rep: 1200 },
+  { n: 'Panda', rep: 0 }, { n: 'Kobra', rep: 220 }, { n: 'Monyet', rep: 0 }, { n: 'Harimau', rep: 650 },
+  { n: 'Rakun', rep: 1000 }, { n: 'Tikus', rep: 0 }, { n: 'Banteng', rep: 150 }, { n: 'Domba', rep: 520 },
+  { n: 'Hiu', rep: 0 }, { n: 'Merak', rep: 800 }, { n: 'Angsa', rep: 0 }, { n: 'Anjing', rep: 60 },
 ];
 // Satu skill per karakter, urutannya sama dengan LOOKS. cd = jeda (detik), hit = tidak bisa dipakai sambil membawa karya.
 export const SKILLS = [
@@ -42,8 +44,17 @@ export const SKILLS = [
   { n: 'Perisai', cd: 18, d: 'Kebal pukulan dan perangkap selama 2,5 detik.' },
   { n: 'Hipnotis', cd: 15, d: 'Membuat lawan terdekat diam di tempat selama 1,8 detik.' },
   { n: 'Pisang', cd: 11, d: 'Menaruh kulit pisang di mana saja. Yang menginjak terpeleset.' },
-  { n: 'Terkam', cd: 14, hit: 1, d: 'Melompat ke lawan terdekat dan menjatuhkannya.' },
+  { n: 'Terkam', cd: 11, hit: 1, d: 'Melompat ke lawan terdekat dan menjatuhkannya.' },
+  { n: 'Kartu Liar', cd: 14, d: 'Meniru skill lawan terdekat.' },
+  { n: 'Retas', cd: 18, d: 'Membobol segel dan perangkap galeri lawan terdekat.' },
+  { n: 'Hantam', cd: 11, hit: 1, d: 'Menjatuhkan semua lawan di sekeliling.' },
+  { n: 'Bom', cd: 13, hit: 1, d: 'Melempar bom ke depan yang meledak setelah sesaat.' },
+  { n: 'Setrum', cd: 16, d: 'Menyambar hingga 3 lawan berdekatan sampai kaku.' },
+  { n: 'Cambuk', cd: 13, d: 'Menarik lawan terdekat ke depanmu.' },
+  { n: 'Salto', cd: 16, d: '4 detik bisa Lesat berkali-kali hampir tanpa jeda.' },
+  { n: 'Sergap', cd: 17, hit: 1, d: 'Muncul di dekat pencuri karyamu, atau langsung pulang.' },
 ];
+export const BOMB_R = 108, BOMB_FLY = .4, BOMB_FUSE = .95, HACK = 8, HACK_RANGE = 620;
 export const BANANA_R = 30, BANANA_LIFE = 25;
 
 // Kursi tiap tim untuk 2v2, 3v3, 4v4. Letaknya simetris terhadap balai lelang. Kursi lain ditutup.

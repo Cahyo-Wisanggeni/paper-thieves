@@ -61,7 +61,7 @@ export class Net {
   input(x, y) { const m = Math.max(1, Math.hypot(x, y)); this.ix = x / m; this.iy = y / m; }
   act(c, a) {
     if (!this.ws || this.ws.readyState !== 1) return; this.ws.send(JSON.stringify(a === undefined ? [1, c] : [1, c, a]));
-    const p = this.last && this.last.p[this.me]; if (c === 'd' && p && p[F.dashCd] <= 0 && p[F.stun] <= 0 && !(p[F.eff] & 80) && !p[F.air] && !(this.dcd > performance.now())) { this.dcd = performance.now() + D.DASH_CD * 1000; const m = Math.hypot(this.ix, this.iy); this.b.dx = m > .1 ? this.ix / m : p[F.fx]; this.b.dy = m > .1 ? this.iy / m : p[F.fy]; this.b.dash = p[F.ck] >= 0 ? D.DASH_TIME * .6 : D.DASH_TIME; }
+    const p = this.last && this.last.p[this.me]; if (c === 'd' && p && p[F.dashCd] <= 0 && p[F.stun] <= 0 && !(p[F.eff] & 80) && !p[F.air] && !(performance.now() - this.dat < (p[F.eff] & 128 ? 380 : D.DASH_CD * 1000))) { this.dat = performance.now(); const m = Math.hypot(this.ix, this.iy); this.b.dx = m > .1 ? this.ix / m : p[F.fx]; this.b.dy = m > .1 ? this.iy / m : p[F.fy]; this.b.dash = p[F.ck] >= 0 ? D.DASH_TIME * .6 : D.DASH_TIME; }
   }
   close() { this.done = true; clearTimeout(this.timer); if (!this.ws) return; if (this.ws.readyState === 1) this.ws.send('[2]'); this.ws.close(); }
 }

@@ -59,7 +59,7 @@ function steer(p, tx, ty) {
   return [cx(best) - p.x, cy(best) - p.y];
 }
 
-const NOFX = { boost: 0, quiet: 0, hide: 0, guard: 0, root: 0, howl: 0, charge: 0, leap: null };
+const NOFX = { boost: 0, quiet: 0, hide: 0, guard: 0, root: 0, howl: 0, charge: 0, flow: 0, leap: null };
 const immune = q => q.safe > 0 || q.stun > 0 || q.guard > 0 || !!q.leap || q.off;
 const dist = (a, x, y) => Math.hypot(a.x - x, a.y - y);
 
@@ -72,10 +72,10 @@ export class Sim {
     this.newRound();
   }
   newRound() {
-    this.t = 0; this.phase = 'main'; this.left = D.ROUND; this.night++; this.gv = 1; this.bn = []; this.evn = null; this.loot = null; this.wanted = -1; this.wt = 0;
+    this.t = 0; this.phase = 'main'; this.left = D.ROUND; this.night++; this.gv = 1; this.bn = []; this.bm = []; this.evn = null; this.loot = null; this.wanted = -1; this.wt = 0;
     const ks = [0, 1, 2].sort(() => this.rand() - .5); this.sched = [{ at: 95 + this.rand() * 20, k: ks[0] }, { at: 210 + this.rand() * 30, k: ks[1] }];
     this.lots = Array.from({ length: D.LOTS }, () => ({ k: this.roll(), life: 25 + this.rand() * 30, wait: 0 }));
-    this.g = GALLERIES.map(() => ({ slots: Array(10).fill(null), open: 6, shield: D.OPENING, card: -1, traps: [], heat: 0 }));
+    this.g = GALLERIES.map(() => ({ slots: Array(10).fill(null), open: 6, shield: D.OPENING, card: -1, traps: [], heat: 0, hack: 0 }));
     for (const p of this.p) {
       const [hx, hy] = this.homeOf(p.i);
       Object.assign(p, { x: hx, y: hy, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, dx: 1, dy: 0, fx: 1, fy: 0, dashCd: 0, hitCd: 0, swing: 0, stun: 0, safe: 0, slow: 0, cash: D.START_CASH, rep: 0, carry: null, chan: null, card: null, cardCd: 0, revenge: -1, steals: 0, stops: 0, goal: null, think: this.rand(), ready: false, wish: 0, ...NOFX, skCd: 4, tp: (p.tp || 0) + 1 });
@@ -159,10 +159,15 @@ export class Sim {
   // ---------- Skill karakter ----------
   target(p, range, see) { let b = null, bd = range; for (const q of this.p) { if (q.team === p.team || immune(q) || q.hide > 0) continue; const d = dist(p, q.x, q.y); if (d < bd && (!see || clear(p.x, p.y, q.x, q.y))) { bd = d; b = q; } } return b; }
   leap(p, x, y, T, hit = -1) { x = Math.max(D.R - D.BX, Math.min(D.BX - D.R, x)); y = Math.max(D.R - D.BY, Math.min(D.BY - D.R, y)); p.leap = { x0: p.x, y0: p.y, x, y, t: 0, T, hit }; p.chan = null; p.dash = 0; }
+  // Galeri lawan yang bisa diretas: yang sedang dimasuki, atau yang terdekat.
+  hackTarget(p) { let b = -1, bd = D.HACK_RANGE; for (const q of this.p) { if (q.team === p.team || q.off) continue; const d = dist(p, GALLERIES[q.i].x, GALLERIES[q.i].y); if (d < bd) { bd = d; b = q.i; } } return b; }
   skill(p) {
-    const l = p.look, S = D.SKILLS[l]; if (p.skCd > 0 || p.root > 0 || p.leap || (S.hit && p.carry)) return false;
+    let l = p.look; if (p.skCd > 0 || p.root > 0 || p.leap) return false; const own = D.SKILLS[l].cd;
+    if (l === 12) { const q = this.p.filter(q => q.team !== p.team && !q.off && q.look !== 12).sort((a, b) => dist(p, a.x, a.y) - dist(p, b.x, b.y))[0]; if (!q) return false; l = q.look; }
+    const S = D.SKILLS[l], no = m => { this.emit({ e: 'no', p: p.i, m }); return false; }; if (S.hit && p.carry) return p.look === 12 ? no('hands') : false;
     let q = null; const m = Math.hypot(p.ix, p.iy), dx = m > .1 ? p.ix / m : p.fx, dy = m > .1 ? p.iy / m : p.fy, o = { e: 'skill', p: p.i, l, x: Math.round(p.x), y: Math.round(p.y), dx: Math.round(dx * 100) / 100, dy: Math.round(dy * 100) / 100 };
-    if (l === 0 || l === 9 || l === 11) { q = this.target(p, l === 0 ? 300 : 250, l !== 0); if (!q) { this.emit({ e: 'no', p: p.i, m: 'far' }); return false; } o.v = q.i; o.x1 = Math.round(q.x); o.y1 = Math.round(q.y); }
+    if (l !== p.look) o.w = 1;
+    if ([0, 9, 11, 16, 17].includes(l)) { q = this.target(p, l === 0 || l === 17 ? 300 : 250, l !== 0); if (!q) return no('far'); o.v = q.i; o.x1 = Math.round(q.x); o.y1 = Math.round(q.y); }
     if (l === 0) { [p.x, p.y, q.x, q.y] = [q.x, q.y, p.x, p.y]; p.tp++; q.tp++; p.chan = q.chan = null; p.dash = q.dash = 0; }
     if (l === 1) p.quiet = 5;
     if (l === 2) { const r = p.carry ? 230 : 300; this.leap(p, p.x + dx * r, p.y + dy * r, .5); }
@@ -175,7 +180,18 @@ export class Sim {
     if (l === 9) { q.root = 1.8; q.chan = null; q.dash = q.charge = 0; }
     if (l === 10) { const mine = this.bn.filter(b => b.o === p.i); if (mine.length > 1) this.bn.splice(this.bn.indexOf(mine[0]), 1); this.bn.push({ o: p.i, x: p.x, y: p.y, life: D.BANANA_LIFE }); }
     if (l === 11) this.leap(p, q.x, q.y, .32, q.i);
-    p.skCd = S.cd; this.emit(o); return true;
+    if (l === 13) { const t = this.t > D.OPENING ? this.hackTarget(p) : -1; if (t < 0) return no('hack'); const g = this.g[t]; g.shield = 0; g.traps = []; g.hack = D.HACK; this.gv++; o.g = t; }
+    if (l === 14) for (const v of this.p) if (v.team !== p.team && !immune(v) && dist(p, v.x, v.y) < 125 && clear(p.x, p.y, v.x, v.y)) { const d = dist(p, v.x, v.y) || 1; this.knock(v, p, (v.x - p.x) / d, (v.y - p.y) / d); }
+    if (l === 15) { const b = { x: p.x + dx * 205, y: p.y + dy * 205 }; D.collide(b); this.bm.push({ o: p.i, x0: p.x, y0: p.y, x: b.x, y: b.y, t: 0 }); }
+    if (l === 16) { const hit = [q]; while (hit.length < 3) { const a = hit[hit.length - 1]; let n = null, nd = 210; for (const v of this.p) { if (v.team === p.team || hit.includes(v) || immune(v)) continue; const d = dist(a, v.x, v.y); if (d < nd && clear(a.x, a.y, v.x, v.y)) { nd = d; n = v; } } if (!n) break; hit.push(n); } for (const v of hit) { v.root = 1.1; v.chan = null; v.dash = v.charge = 0; } o.pts = [p, ...hit].map(v => [Math.round(v.x), Math.round(v.y)]); o.hs = hit.map(v => v.i); }
+    if (l === 17) { const d = dist(p, q.x, q.y) || 1, r = Math.min(d, 52); this.leap(q, p.x + (q.x - p.x) / d * r, p.y + (q.y - p.y) / d * r, .24); q.root = .7; q.charge = 0; }
+    if (l === 18) { p.flow = 4; p.dashCd = 0; }
+    if (l === 19) {
+      const v = this.p.filter(v => this.mine(p, v) && !v.leap).sort((a, b) => dist(p, a.x, a.y) - dist(p, b.x, b.y))[0]; let x, y;
+      if (v) { x = v.x - v.fx * 48; y = v.y - v.fy * 48; o.v = v.i; } else { if (inGallery(p.x, p.y) === p.i) return no('home'); [x, y] = this.homeOf(p.i); }
+      p.x = x; p.y = y; p.vx = p.vy = p.kx = p.ky = 0; D.collide(p); p.tp++; p.chan = null; p.dash = 0; o.x1 = Math.round(p.x); o.y1 = Math.round(p.y);
+    }
+    p.skCd = own; this.emit(o); return true;
   }
 
   // ---------- Aksi: s=skill a=beli/curi h=pukul d=dash c=kartu g=lem i=tinta u=perluas ----------
@@ -205,7 +221,7 @@ export class Sim {
     }
     if (code === 'd') {
       if (p.dashCd > 0 || p.root > 0 || p.charge > 0) return false; const m = Math.hypot(p.ix, p.iy); p.dx = m > .1 ? p.ix / m : p.fx; p.dy = m > .1 ? p.iy / m : p.fy;
-      p.dash = p.carry ? D.DASH_TIME * .6 : D.DASH_TIME; p.dashCd = D.DASH_CD; p.chan = null; this.emit({ e: 'dash', p: i }); return true;
+      p.dash = p.carry ? D.DASH_TIME * .6 : D.DASH_TIME; p.dashCd = p.flow > 0 ? .4 : D.DASH_CD; p.chan = null; this.emit({ e: 'dash', p: i }); return true;
     }
     if (code === 'c') {
       const t = this.cardTarget(p); if (t < 0) return false;
@@ -262,14 +278,18 @@ export class Sim {
     this.events(dt);
     this.lots.forEach(l => { if (l.k < 0) { l.wait -= dt; if (l.wait <= 0) { l.k = this.roll(); l.life = 26 + this.rand() * 26; } } else if ((l.life -= dt) <= 0) { l.k = -1; l.wait = .6; } });
     this.g.forEach((g, i) => {
-      if (g.shield > 0 && (g.shield -= dt) <= 0) { g.shield = 0; this.gv++; } g.heat = Math.max(0, g.heat - dt);
+      if (g.shield > 0 && (g.shield -= dt) <= 0) { g.shield = 0; this.gv++; } g.heat = Math.max(0, g.heat - dt); g.hack = Math.max(0, g.hack - dt);
       const n = g.traps.length; g.traps = g.traps.filter(t => (t.life -= dt) > 0); if (g.traps.length !== n) this.gv++;
       this.p[i].cash += this.income(i) * dt;
     });
     this.bn = this.bn.filter(b => (b.life -= dt) > 0);
+    this.bm = this.bm.filter(b => {
+      if ((b.t += dt) < D.BOMB_FUSE) return true; const by = this.p[b.o]; this.emit({ e: 'bomb', p: b.o, x: Math.round(b.x), y: Math.round(b.y) });
+      for (const v of this.p) if (v.team !== by.team && !immune(v) && dist(v, b.x, b.y) < D.BOMB_R && clear(b.x, b.y, v.x, v.y)) { const d = dist(v, b.x, b.y) || 1; this.knock(v, by, (v.x - b.x) / d, (v.y - b.y) / d); } return false;
+    });
     for (const p of this.p) {
       if (p.off) continue;
-      for (const k of ['dashCd', 'hitCd', 'swing', 'stun', 'safe', 'cardCd', 'skCd', 'boost', 'quiet', 'hide', 'guard', 'root', 'howl', 'charge']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
+      for (const k of ['dashCd', 'hitCd', 'swing', 'stun', 'safe', 'cardCd', 'skCd', 'boost', 'quiet', 'hide', 'guard', 'root', 'howl', 'charge', 'flow']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
       if (!p.human) this.bot(p, dt);
       const m = Math.hypot(p.ix, p.iy); if (m > .15 && p.stun <= 0) { p.fx = p.ix / m; p.fy = p.iy / m; }
       const gi = inGallery(p.x, p.y); p.slow = 0;
@@ -292,7 +312,7 @@ export class Sim {
       } else if (p.chan) {
         const a = this.g[p.chan.g].slots[p.chan.s], [x, y] = slotPos(p.chan.g, p.chan.s);
         if (!a || a.out >= 0 || p.stun > 0 || dist(p, x, y + 14) > D.REACH + 16) p.chan = null;
-        else if ((p.chan.t += dt * (p.quiet > 0 ? 3 : 1)) >= D.LIFT) {
+        else if ((p.chan.t += dt * (p.quiet > 0 ? 3 : this.g[p.chan.g].hack > 0 ? 2.4 : 1)) >= D.LIFT) {
           a.out = p.i; this.gv++; const card = !!(p.card && p.card.g === p.chan.g);
           p.carry = { g: p.chan.g, s: p.chan.s, id: a.id, k: a.k, card }; p.chan = null; p.safe = Math.max(p.safe, .5); this.emit({ e: 'lift', p: p.i, g: p.carry.g, k: a.k, card: card ? 1 : 0 });
         }
@@ -357,7 +377,12 @@ export class Sim {
     const l = p.look, q = foe.q, near = foe.d, mine = this.prey(p, q), prey = mine || (q.carry && this.rand() < .3) || (this.g[p.i].card === q.i && inGallery(q.x, q.y) === p.i);
     const flee = p.carry && near < 170, aim = near < 160 && prey;
     if (l === 7 && aim) { p.ix = (q.x - p.x) / (near || 1); p.iy = (q.y - p.y) / (near || 1); }
+    if (l === 15 && prey && near > 110) { p.ix = (q.x - p.x) / near; p.iy = (q.y - p.y) / near; }
     if (l === 6 && aim) { p.ix = (q.x - p.x) / (near || 1); p.iy = (q.y - p.y) / (near || 1); }
+    if (l > 11) {
+      const rob = p.goal && p.goal.t === 'rob' && inGallery(p.x, p.y) === p.goal.g, far = this.p.some(v => this.mine(p, v) && dist(p, v.x, v.y) > 260);
+      if ([flee || aim, rob, aim && near < 115, prey && near > 120 && near < 290, flee || (prey && near < 230), prey && near > 80 && near < 280, flee || prey, far && !p.carry][l - 12]) this.skill(p); return;
+    }
     if ([2, 3, 5, 8].includes(l) ? flee || (l === 3 && prey) : l === 1 ? p.goal && p.goal.t === 'rob' && inGallery(p.x, p.y) === p.goal.g : l === 10 ? flee || (prey && near < 220) : l === 0 ? flee && near > 70 : [4, 9].includes(l) ? flee || (prey && near < 240) : aim || (l === 11 && prey && near < 240)) this.skill(p);
   }
   best(gi) { let b = -1; this.g[gi].slots.forEach((a, s) => { if (a && a.out < 0 && (b < 0 || priceOf(a.k) > priceOf(this.g[gi].slots[b].k))) b = s; }); return b; }
@@ -383,8 +408,9 @@ export class Sim {
   snap(gvSeen) {
     const q = Math.round, f = v => q(v * 100) / 100, s = {
       t: f(this.t), ph: this.phase, left: f(this.left), night: this.night, gv: this.gv,
-      p: this.p.map(p => [q(p.x * 10) / 10, q(p.y * 10) / 10, q(p.vx), q(p.vy), f(p.fx), f(p.fy), p.look, p.adj, p.human ? 1 : 0, q(p.cash), p.rep, p.carry ? p.carry.k : -1, p.carry ? p.carry.g : -1, f(p.stun), f(p.safe), f(p.dashCd), p.swing > 0 ? 1 : 0, p.slow, p.chan ? f(p.chan.t / D.LIFT) : 0, p.card ? p.card.g : -1, p.card ? f(p.card.prep) : 0, p.card ? f(p.card.left) : 0, f(p.cardCd), p.revenge, p.dash > 0 ? 1 : 0, this.worth(p.i), f(p.skCd), p.leap ? f(p.leap.t / p.leap.T) || .01 : 0, (p.boost > 0) | (p.quiet > 0) << 1 | (p.hide > 0) << 2 | (p.guard > 0) << 3 | (p.root > 0) << 4 | (p.howl > 0) << 5 | (p.charge > 0) << 6, q(speedOf(p)), p.tp, p.team, p.off ? 1 : 0, p.held ? 1 : 0]),
+      p: this.p.map(p => [q(p.x * 10) / 10, q(p.y * 10) / 10, q(p.vx), q(p.vy), f(p.fx), f(p.fy), p.look, p.adj, p.human ? 1 : 0, q(p.cash), p.rep, p.carry ? p.carry.k : -1, p.carry ? p.carry.g : -1, f(p.stun), f(p.safe), f(p.dashCd), p.swing > 0 ? 1 : 0, p.slow, p.chan ? f(p.chan.t / D.LIFT) : 0, p.card ? p.card.g : -1, p.card ? f(p.card.prep) : 0, p.card ? f(p.card.left) : 0, f(p.cardCd), p.revenge, p.dash > 0 ? 1 : 0, this.worth(p.i), f(p.skCd), p.leap ? f(p.leap.t / p.leap.T) || .01 : 0, (p.boost > 0) | (p.quiet > 0) << 1 | (p.hide > 0) << 2 | (p.guard > 0) << 3 | (p.root > 0) << 4 | (p.howl > 0) << 5 | (p.charge > 0) << 6 | (p.flow > 0) << 7, q(speedOf(p)), p.tp, p.team, p.off ? 1 : 0, p.held ? 1 : 0]),
       m: this.team, d: this.diff, w: this.wanted, x: this.evn ? [this.evn.k, q(this.evn.left), this.evn.x, this.evn.y] : 0, o: this.loot ? [this.loot.k, q(this.loot.x), q(this.loot.y), this.loot.by] : 0,
+      k: this.bm.map(b => [q(b.x0 + (b.x - b.x0) * Math.min(1, b.t / D.BOMB_FLY)), q(b.y0 + (b.y - b.y0) * Math.min(1, b.t / D.BOMB_FLY)), f(b.t), b.o]),
       b: this.bn.map(b => [b.o, q(b.x), q(b.y)]),
       l: this.lots.map(l => [l.k, f(l.life)]), sh: this.g.map(g => q(g.shield)),
     };
