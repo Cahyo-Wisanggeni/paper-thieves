@@ -33,6 +33,7 @@ Game pencurian galeri seni bergaya potongan kertas untuk laptop dan HP. Main sol
 - **Buronan:** pemimpin peringkat ditandai, dan mencuri darinya memberi bonus.
 - **Bot tiga tingkat:** Santai, Normal, dan Ganas.
 - **Ruang teman** dengan tautan, misalnya `/#ruang-geng-3v3`.
+- **Latihan** interaktif untuk pemain baru, dan koran hasil yang bisa dibagikan sebagai gambar.
 - **Sambung ulang:** kalau internet putus, bot menjaga kursimu selama 45 detik.
 
 | Listrik padam | Kabur membawa curian | Rebutan di truk |
@@ -84,6 +85,12 @@ npm run deploy   # kirim ke Cloudflare
 
 Untuk deploy pertama, masuk dulu dengan `npx wrangler login`.
 
+## Statistik anonim
+
+Game menghitung jumlah kunjungan, ronde, dan karakter yang dipakai, sebagai angka per hari. Tidak ada nama, alamat IP, atau ID pemain yang disimpan. Browser yang mengaktifkan Do Not Track tidak dihitung.
+
+Hasilnya ada di `/statistik` dan hanya bisa dibuka dengan kunci. Untuk memasang kuncinya di Cloudflare: `npx wrangler secret put STATS_KEY`. Untuk mencoba di komputer sendiri, tulis `STATS_KEY=apa-saja` di berkas `.dev.vars`.
+
 ## Cara kerjanya
 
 Satu mesin permainan (`sim.js`) dipakai di dua tempat. Di mode solo, mesin itu berjalan di browser. Di mode online, mesin yang sama berjalan di server, satu Cloudflare Durable Object per ruangan. Pemain hanya mengirim arah gerak dan tombol, sedangkan uang, curian, dan kepemilikan dihitung server. Karakter, lukisan, efek suara, dan musiknya dibuat dari kode. Selain ikon aplikasi, tidak ada berkas gambar atau audio.
@@ -96,6 +103,9 @@ Satu mesin permainan (`sim.js`) dipakai di dua tempat. Di mode solo, mesin itu b
 | `public/js/world.js` | Menggambar kota dan efek |
 | `public/js/main.js` | Menu, kontrol, dan HUD |
 | `public/js/net.js` | Mode solo dan sambungan online |
+| `public/js/latihan.js` | Latihan langkah demi langkah |
+| `public/js/poster.js` | Gambar hasil untuk dibagikan |
+| `public/js/stat.js`, `statistik.js` | Penghitung anonim dan halaman statistik |
 | `public/js/audio.js` | Musik dan efek suara |
 | `src/worker.js` | Server Cloudflare |
 | `scripts/embed.mjs` | Menanam isi `public/` ke dalam Worker |

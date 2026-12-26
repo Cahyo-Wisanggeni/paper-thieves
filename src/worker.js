@@ -6,10 +6,24 @@ import { FILES, VERSION } from './files.gen.js';
 
 const clampInt = (v, n) => { v = Number(v); return Number.isInteger(v) && v >= 0 && v < n ? v : 0; };
 
+// Penghitung yang boleh dikirim browser. Selain ini diabaikan.
+const STAT = /^(visit|new|again|share|dev:(touch|desk)|start:(solo|online|room):[0234]|finish:(solo|online|room):[0234]|quit:[abc]|look:\d{1,2}:(n|win|fn|rank)|diff:[012]:(n|win)|train:([0-7]|done))$/;
+const same = (a, b) => { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === '/api/health') return Response.json({ ok: true, online: true }, { headers: { 'cache-control': 'no-store' } });
+    if (url.pathname === '/api/stat' && req.method === 'POST') {
+      if (req.headers.get('origin') !== url.origin) return new Response(null, { status: 403 });
+      const raw = await req.text(); let items = []; if (raw.length <= 700) try { items = JSON.parse(raw); } catch { /* diabaikan */ }
+      items = (Array.isArray(items) ? items : []).filter(x => Array.isArray(x) && typeof x[0] === 'string' && STAT.test(x[0]) && Number.isInteger(x[1]) && x[1] > 0 && x[1] <= 20).slice(0, 12);
+      if (items.length) ctx.waitUntil(env.STATS.get(env.STATS.idFromName('semua')).add(items)); return new Response(null, { status: 204 });
+    }
+    if (url.pathname === '/api/stats') {
+      if (!same((req.headers.get('authorization') || '').replace('Bearer ', ''), env.STATS_KEY)) return Response.json({ error: 'kunci salah' }, { status: 401 });
+      return Response.json(await env.STATS.get(env.STATS.idFromName('semua')).read(), { headers: { 'cache-control': 'no-store' } });
+    }
     const m = url.pathname.match(/^\/ws\/([a-z0-9-]{3,16})$/);
     if (m) {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('Perlu WebSocket', { status: 426 });
@@ -22,13 +36,24 @@ export default {
 
 const fonts = new Map();
 function serve(path, req) {
-  const v = path.match(/^\/v\/([0-9a-f]{10})\/(.+)$/), name = v ? v[2] : path === '/' ? 'index.html' : path.slice(1), f = Object.hasOwn(FILES, name) ? FILES[name] : null;
+  const v = path.match(/^\/v\/([0-9a-f]{10})\/(.+)$/), name = v ? v[2] : path === '/' ? 'index.html' : path === '/statistik' ? 'statistik.html' : path.slice(1), f = Object.hasOwn(FILES, name) ? FILES[name] : null;
   if (!f) return new Response('Tidak ditemukan', { status: 404 });
   const etag = `"${VERSION}"`, headers = { 'content-type': f.type, etag, 'cache-control': v && v[1] === VERSION ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' };
   if (req.headers.get('if-none-match')?.includes(etag)) return new Response(null, { status: 304, headers });
   let body = f.text;
   if (f.b64) { body = fonts.get(name); if (!body) { body = Uint8Array.from(atob(f.b64), c => c.charCodeAt(0)); fonts.set(name, body); } }
   return new Response(req.method === 'HEAD' ? null : body, { headers });
+}
+
+// Statistik anonim: hanya jumlah per hari (WIB). Tidak ada alamat IP, nama, atau ID pemain.
+export class Stats extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.sql = ctx.storage.sql; this.sql.exec('CREATE TABLE IF NOT EXISTS counts (day TEXT, key TEXT, n INTEGER NOT NULL, PRIMARY KEY (day, key)) WITHOUT ROWID'); this.today = ''; this.used = 0; }
+  add(items) {
+    const day = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10); if (day !== this.today) { this.today = day; this.used = 0; }
+    if ((this.used += items.length) > 40000) return; // jatah tulis harian, supaya kiriman iseng tidak menghabiskan paket gratis
+    for (const [k, by] of items) this.sql.exec('INSERT INTO counts VALUES (?, ?, ?) ON CONFLICT (day, key) DO UPDATE SET n = n + excluded.n', day, k, by);
+  }
+  read() { return { today: new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), rows: this.sql.exec('SELECT day, key, n FROM counts ORDER BY day').raw().toArray() }; }
 }
 
 export class Room extends DurableObject {

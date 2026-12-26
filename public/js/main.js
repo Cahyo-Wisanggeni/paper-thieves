@@ -4,6 +4,9 @@ import { C, bustSprite, bust, headIcon, sticker, canvas, dots } from './draw.js'
 import { World, rp, stickToWorld } from './world.js';
 import { Local, Net } from './net.js';
 import * as au from './audio.js';
+import { Latihan } from './latihan.js';
+import { poster } from './poster.js';
+import { track, flush, enable } from './stat.js';
 
 const $ = id => document.getElementById(id), W = new World($('cv')), pick = a => a[Math.random() * a.length | 0];
 const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('pt.' + k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('pt.' + k, JSON.stringify(v)); } catch { /* mode privat */ } } };
@@ -37,7 +40,7 @@ $('reroll').onclick = () => { au.wake(); au.sfx('click'); let a; do a = Math.ran
 
 function dialog(html, after) { $('dlgbody').innerHTML = html; $('dlg').showModal(); after && after(); }
 $('dlgx').onclick = () => $('dlg').close();
-$('how').onclick = () => { au.wake(); dialog(`<h3>Cara main</h3><ol><li>Beli karya di balai lelang. Karya yang dipajang menghasilkan uang tiap detik.</li><li>Masuk ke galeri lawan, tekan <b>Curi</b> di dekat karya, lalu bawa pulang ke galerimu.</li><li>Kirim <b>Kartu</b> sebelum mencuri. Lawan diberi waktu ${D.CARD_PREP} detik untuk bersiap, tetapi reputasimu 3x lipat dan ada bonus uang.</li><li>Galerimu didatangi pencuri? <b>Pukul</b> dia sampai karyanya jatuh, atau pasang lem dan bom tinta.</li><li>Yang kecurian mendapat asuransi 30%, segel ${D.SHIELD} detik, dan bonus balas dendam.</li><li>Tiap karakter punya satu <b>skill</b> dengan jeda pakai. Daftarnya ada di bawah.</li><li>Dua kali semalam ada kejadian: ${D.EVENTS.map(e => `<b>${e.n.toLowerCase()}</b>`).join(', ')}. Pemimpin peringkat jadi <b>buronan</b>, dan mencuri darinya memberi bonus 40%.</li><li>Mode tim 2v2 sampai 4v4: teman setim tidak bisa dipukul atau dicuri, dan curian boleh diantar ke galeri mereka.</li><li>Saat waktu habis, galeri paling berharga menang. Lama ronde bisa dipilih 3, 6, atau 10 menit. Permainan online selesai setelah ${D.NIGHTS} malam.</li></ol><p>HP: geser di sisi kiri layar untuk bergerak. Laptop: WASD atau panah, lalu E, F, Q, R, dan Spasi.</p><h3>Skill</h3><ul>${ORDER.map(i => `<li><b>${D.LOOKS[i].n}, ${D.SKILLS[i].n}:</b> ${D.SKILLS[i].d} Jeda ${D.SKILLS[i].cd} detik.</li>`).join('')}</ul>`); };
+$('how').onclick = () => { au.wake(); dialog(`<h3>Cara main</h3><ol><li>Beli karya di balai lelang. Karya yang dipajang menghasilkan uang tiap detik.</li><li>Masuk ke galeri lawan, tekan <b>Curi</b> di dekat karya, lalu bawa pulang ke galerimu.</li><li>Kirim <b>Kartu</b> sebelum mencuri. Lawan diberi waktu ${D.CARD_PREP} detik untuk bersiap, tetapi reputasimu 3x lipat dan ada bonus uang.</li><li>Galerimu didatangi pencuri? <b>Pukul</b> dia sampai karyanya jatuh, atau pasang lem dan bom tinta.</li><li>Yang kecurian mendapat asuransi 30%, segel ${D.SHIELD} detik, dan bonus balas dendam.</li><li>Tiap karakter punya satu <b>skill</b> dengan jeda pakai. Daftarnya ada di bawah.</li><li>Dua kali semalam ada kejadian: ${D.EVENTS.map(e => `<b>${e.n.toLowerCase()}</b>`).join(', ')}. Pemimpin peringkat jadi <b>buronan</b>, dan mencuri darinya memberi bonus 40%.</li><li>Mode tim 2v2 sampai 4v4: teman setim tidak bisa dipukul atau dicuri, dan curian boleh diantar ke galeri mereka.</li><li>Saat waktu habis, galeri paling berharga menang. Lama ronde bisa dipilih 3, 6, atau 10 menit. Permainan online selesai setelah ${D.NIGHTS} malam.</li></ol><p>HP: geser di sisi kiri layar untuk bergerak. Laptop: WASD atau panah, lalu E, F, Q, R, dan Spasi.</p><p>Game ini menghitung statistik anonim, misalnya jumlah ronde dan karakter yang dipakai. Tidak ada nama, alamat IP, atau pelacak yang disimpan.</p><h3>Skill</h3><ul>${ORDER.map(i => `<li><b>${D.LOOKS[i].n}, ${D.SKILLS[i].n}:</b> ${D.SKILLS[i].d} Jeda ${D.SKILLS[i].cd} detik.</li>`).join('')}</ul>`); };
 // ---------- Pilihan permainan ----------
 const cfg = { team: store.get('team', 0), diff: store.get('diff', 1), len: store.get('len', 1), side: -1 }; if (!D.LENGTHS[cfg.len]) cfg.len = 1; if (![0, 2, 3, 4].includes(cfg.team)) cfg.team = 0; if (!D.BOTS[cfg.diff]) cfg.diff = 1;
 const vs = x => x ? `${x}v${x}` : 'bebas';
@@ -55,26 +58,36 @@ function setup(kind, code, from) {
     if (room) $('copy').onclick = async () => { const u = new URL(location.href); u.hash = 'ruang-' + clean() + (cfg.team ? '-' + vs(cfg.team) : ''); try { await navigator.clipboard.writeText(u.href); $('copy').textContent = 'Tersalin'; } catch { $('copy').textContent = u.hash.slice(7).toUpperCase(); } };
   });
 }
-$('solo').onclick = () => setup('solo');
+$('solo').onclick = () => { if (taught || store.get('skip', 0)) return setup('solo'); au.wake(); dialog('<h3>Baru pertama main?</h3><p>Latihan singkat mengajarkan cara membeli, mencuri, kabur, dan menjaga galerimu. Selesai latihan, kamu dapat 60 reputasi.</p><div class="opt"><button class="y" id="yes">Mulai latihan</button><button id="no">Langsung main</button></div>', () => { $('yes').onclick = () => { $('dlg').close(); start('latihan'); }; $('no').onclick = () => { store.set('skip', 1); $('dlg').close(); setup('solo'); }; }); };
+$('train').onclick = () => start('latihan');
 $('online').onclick = () => setup('online');
 $('room').onclick = () => setup('room', Array.from({ length: 4 }, () => pick([...'ABCDEFGHJKMNPRSTUVWXYZ'])).join(''));
-fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.online) { $('online').hidden = $('room').hidden = false; const m = location.hash.match(/^#ruang-([a-z0-9]{3,8})(?:-([234])v\2)?$/i); if (m) setup('room', m[1].toUpperCase(), { team: +(m[2] || 0) }); } }).catch(() => {});
+fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.online) { enable(touch); $('online').hidden = $('room').hidden = false; const m = location.hash.match(/^#ruang-([a-z0-9]{3,8})(?:-([234])v\2)?$/i); if (m) setup('room', m[1].toUpperCase(), { team: +(m[2] || 0) }); } }).catch(() => {});
 
 let over = null; // permainan online yang sudah selesai: { m, room }
 function start(m, room, n = 1) {
-  over = null;
+  over = null; if (n === 1 && m !== 'latihan') track(`start:${m}:${cfg.team}`);
   au.wake(); au.sfx('click'); mode = m; roundRep = 0;
   // Di HP, bermain langsung layar penuh dan mendatar, kecuali pemain pernah mematikannya.
   if (touch && n === 1 && canFs && !inFs() && !installed() && store.get('fs', true)) enterFs();
   const cb = { open: enter, full: () => { if (m === 'online' && n < 6) start(m, room, n + 1); else fail('Ruang itu sudah penuh.'); }, idle: () => { au.sfx('alarm', .6); feed('Masih di sana? Bergeraklah, atau kamu dikeluarkan dalam 30 detik.'); }, close: r => r === 'selesai' ? (over = { m, room }, $('again').textContent = 'Main lagi', $('over').hidden = false) : fail({ diam: `Kamu dikeluarkan karena diam ${D.AFK / 60} menit.`, gagal: 'Tidak bisa tersambung ke server.', tab: 'Permainan ini dibuka di tab lain.' }[r] || 'Sambungan terputus terlalu lama.'), back: moved => { W.cam.on = 0; feed(moved ? 'Tersambung lagi di kursi baru.' : 'Tersambung lagi. Kursimu aman.', 'g'); } };
-  if (m === 'solo') { G = new Local(look, adj, { team: cfg.team, diff: cfg.diff, len: cfg.len }); enter(); } else { say('Menyambungkan...'); G = new Net(m === 'room' ? 'r-' + room : (cfg.team ? 'tim' + cfg.team : 'publik') + '-' + n, look, adj, cb, cfg); }
+  if (m === 'latihan') { G = new Latihan(look, adj, touch, { step: i => { if (i < 8) track('train:' + i); if (i) au.sfx('buy'); }, done: trained }); enter(); step = 9; }
+  else if (m === 'solo') { G = new Local(look, adj, { team: cfg.team, diff: cfg.diff, len: cfg.len }); enter(); } else { say('Menyambungkan...'); G = new Net(m === 'room' ? 'r-' + room : (cfg.team ? 'tim' + cfg.team : 'publik') + '-' + n, look, adj, cb, cfg); }
 }
+function trained() {
+  track('train:done'); const first = !store.get('trained', 0); store.set('trained', 1); taught = 1; store.set('taught', 1); const was = rep; if (first) { rep += 60; store.set('rep', rep); } const got = D.LOOKS.filter(l => l.rep > was && l.rep <= rep).map(l => l.n);
+  au.sfx('steal'); dialog(`<h3>Kamu siap mencuri!</h3><p>${first ? `Kamu dapat 60 reputasi${got.length ? `, dan ${got.join(', ')} terbuka` : ''}. ` : ''}Di permainan sungguhan ada juga lem dan bom tinta untuk menjaga galerimu, kejadian malam, dan buronan.</p><div class="opt"><button class="y" id="yes">Main lawan bot santai</button><button id="no">Ke menu</button></div>`, () => { $('yes').onclick = () => { cfg.team = 0; cfg.diff = 0; $('dlg').close(); start('solo'); }; $('no').onclick = () => $('dlg').close(); });
+}
+// Menutup dialog akhir latihan berarti kembali ke menu.
+$('dlg').addEventListener('close', () => setTimeout(() => { if (G && G.finished) leave(); }));
 function fail(t) { leave(); say(t); }
 function enter() { play = true; W.cam.on = 0; W.fx = []; $('menu').hidden = $('over').hidden = true; $('hud').hidden = false; $('feed').replaceChildren(); $('cut').replaceChildren(); au.startMusic(); step = taught ? 9 : 0; if (touch) setTimeout(() => { if (play && innerHeight > innerWidth) feed('Putar HP ke posisi mendatar supaya pandangan lebih luas.', 'g'); }, 900); }
-function leave() { play = false; if (G) G.close(); G = null; au.stopMusic(); $('hud').hidden = $('over').hidden = true; $('cut').replaceChildren(); $('count').replaceChildren(); $('menu').hidden = false; menu(); }
+function quitStat() { if (play && G && !G.lesson && G.view && G.view.ph === 'main') track('quit:' + (G.view.t < 60 ? 'a' : G.view.t < 180 ? 'b' : 'c')); }
+addEventListener('pagehide', () => { quitStat(); flush(); });
+function leave() { quitStat(); play = false; if (G) G.close(); G = null; au.stopMusic(); $('hud').hidden = $('over').hidden = true; $('cut').replaceChildren(); $('count').replaceChildren(); $('menu').hidden = false; menu(); }
 $('tomenu').onclick = leave;
 $('quit').onclick = () => { dialog('<h3>Keluar dari kota?</h3><p>Reputasi yang sudah kamu dapat tetap tersimpan.</p><div class="opt"><button class="y" id="yes">Keluar</button></div>', () => { $('yes').onclick = () => { $('dlg').close(); leave(); }; }); };
-$('again').onclick = () => { au.sfx('click'); if (over) { const { m, room } = over; if (G) G.close(); G = null; play = false; start(m, room); return; } if (!G || !G.solo) return; $('over').hidden = true; if (G && G.solo) { G.again(); W.cam.on = 0; roundRep = 0; } };
+$('again').onclick = () => { au.sfx('click'); if (over || (G && G.solo)) track('again'); if (over) { const { m, room } = over; if (G) G.close(); G = null; play = false; start(m, room); return; } if (!G || !G.solo) return; $('over').hidden = true; if (G && G.solo) { G.again(); track(`start:solo:${cfg.team}`); W.cam.on = 0; roundRep = 0; } };
 const muteIcon = () => { $('mute').innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9.500v5h4l5 4v-13l-5 4z" fill="#fff"/>${sound ? '<path d="M16.500 9q2 3 0 6M19 6.500q4 5.500 0 11"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`; }; muteIcon(); au.setSound(sound);
 $('mute').onclick = () => { sound = !sound; store.set('sound', sound); au.wake(); au.setSound(sound); muteIcon(); };
 
@@ -116,11 +129,11 @@ function cutin(l, big, small, o = {}) {
 function banner(big, small, gold) { const el = document.createElement('div'); el.className = 'cutin ev' + (gold ? ' gold' : ''); el.innerHTML = '<div class="w"></div><div class="k"></div>'; const tx = document.createElement('div'), rs = ransom(big, big.length), p = document.createElement('p'); tx.className = 'tx'; rs.style.setProperty('--n', big.length); p.textContent = small; tx.append(rs, document.createElement('br'), p); el.append(tx); $('cut').replaceChildren(el); clearTimeout(cutT); cutT = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 210); }, 1900); }
 function feed(t, c = '') { const p = document.createElement('p'); p.textContent = t; p.className = c; const f = $('feed'); f.append(p); while (f.children.length > 4) f.firstChild.remove(); setTimeout(() => p.remove(), 4200); }
 const NO = { hands: 'Skill tiruannya tidak bisa dipakai sambil membawa karya.', hack: 'Tidak ada galeri lawan di dekat sini yang bisa diretas sekarang.', home: 'Kamu sudah di rumah, dan tidak ada pencuri yang kabur.', far: 'Tidak ada lawan yang cukup dekat untuk skill ini.', cash: 'Uangmu belum cukup.', full: 'Pajanganmu penuh dengan karya yang lebih mahal.', seal: 'Galeri ini sedang disegel.', prep: 'Tunggu hitungan kartumu selesai.', trap: 'Maksimal 3 perangkap sejenis.' };
-function gain(r) { rep += r; roundRep += r; store.set('rep', rep); }
+function gain(r) { if (G && G.lesson) return; rep += r; roundRep += r; store.set('rep', rep); }
 function onEvent(e, v, me) {
   const P = v.p, nm = i => i === me ? 'Kamu' : W.name(P[i]), at = i => i === me && G.self ? [G.self.x, G.self.y] : [P[i][F.x], P[i][F.y]], far = i => { const [x, y] = at(i), [a, b] = at(me); return Math.max(0, 1 - Math.hypot(x - a, y - b) / 900); }, ally = i => P[i][F.team] === P[me][F.team] && !P[i][F.off], night = v.x && v.x[0] === 0, art = k => D.ART[k].n, squad = () => { if (v.m) feed(`Mode tim ${vs(v.m)}. Timmu: ${P.map((p, i) => i).filter(ally).map(nm).join(', ')}.`, 'g'); };
   switch (e.e) {
-    case 'night': W.cam.on = 0; roundRep = 0; $('over').hidden = true; feed(`${e.n > 1 && v.nn ? `Malam ke-${e.n} dari ${v.nn}` : 'Malam'} dimulai. Semua galeri disegel sebentar.`, 'w'); if (e.n > 1) squad(); break;
+    case 'night': W.cam.on = 0; roundRep = 0; $('over').hidden = true; if (!G.lesson) feed(`${e.n > 1 && v.nn ? `Malam ke-${e.n} dari ${v.nn}` : 'Malam'} dimulai. Semua galeri disegel sebentar.`, 'w'); if (e.n > 1) squad(); break;
     case 'join': if (e.p === me) squad(); else feed(nm(e.p) + ' masuk ke kota.', 'w'); break;
     case 'leave': feed(nm(e.p) + ' pergi, bot menggantikan.', 'w'); break;
     case 'away': feed(`${nm(e.p)} terputus. Bot menjaga kursinya.`, 'w'); break;
@@ -163,6 +176,14 @@ function onEvent(e, v, me) {
   }
 }
 
+// ---------- Bagikan hasil ----------
+const SITE = 'paper-thieves.mainkartu.workers.dev'; let card = null;
+$('share').onclick = async () => {
+  if (!card) return; au.sfx('click'); track('share'); const { d, file } = card, url = 'https://' + SITE, text = `${d.win ? (d.team ? 'Timku menguasai kota' : 'Aku menguasai kota') : `Aku finis di peringkat ${d.pos} dari ${d.of}`} di Paper Thieves. Galeriku bernilai ${rp(d.worth)}. Berani curi? ${url}`;
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  const src = file ? URL.createObjectURL(file) : ''; dialog(`<h3>Bagikan hasilmu</h3>${src ? '<img class="pv" alt="Koran hasil permainanmu">' : ''}<div class="opt">${src ? '<a class="bt" id="save" download="paper-thieves.png">Simpan gambar</a>' : ''}<button id="copy">Salin teks</button><a class="bt" id="wa" target="_blank" rel="noopener">WhatsApp</a></div>`, () => { if (src) { $('dlgbody').querySelector('.pv').src = src; $('save').href = src; } $('wa').href = 'https://wa.me/?text=' + encodeURIComponent(text); $('copy').onclick = async () => { try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Tersalin'; } catch { $('copy').textContent = 'Gagal menyalin'; } }; });
+};
+
 // ---------- Koran hasil ----------
 function results(rank, v, me) {
   const n = i => nameOf(v.p[i][F.look], v.p[i][F.adj]), pos = rank.findIndex(r => r.i === me), mine = rank[pos], c = $('photo').getContext('2d');
@@ -173,6 +194,9 @@ function results(rank, v, me) {
     const ta = i => v.p[i][F.team] === v.p[me][F.team], sum = f => rank.reduce((s, r) => s + (ta(r.i) === f ? r.w : 0), 0), us = sum(true), them = sum(false);
     $('headline').textContent = us === them ? 'Kota terbagi dua!' : us > them ? pick(['Timmu menguasai kota!', 'Kota jatuh ke tangan timmu!']) : 'Tim lawan menguasai kota'; $('story').textContent = `Timmu ${rp(us)}, lawan ${rp(them)}. Kamu menyumbang ${rp(mine.w)}.`; const w = rank.find(r => ta(r.i) === us >= them); if (w) top = w;
   }
+  const win = v.m ? v.p[top.i][F.team] === v.p[me][F.team] : pos === 0; card = null; $('share').hidden = false;
+  track(`finish:${mode}:${v.m}`); track(`look:${v.p[me][F.look]}:n`); if (win) track(`look:${v.p[me][F.look]}:win`); if (!v.m) { track(`look:${v.p[me][F.look]}:fn`); track(`look:${v.p[me][F.look]}:rank`, pos + 1); } if (G.solo) { track(`diff:${v.d}:n`); if (win) track(`diff:${v.d}:win`); }
+  const pd = { name: n(me), look: v.p[me][F.look], pos: pos + 1, of: rank.length, worth: mine.w, steals: mine.st, stops: mine.sv, rep: roundRep, team: v.m, win, diff: v.d, solo: !!G.solo, best: rank.slice(0, 3).map(r => [n(r.i), r.w, r.i === me]), site: SITE }; card = { d: pd }; setTimeout(() => { try { poster(pd).toBlob(b => { if (b && card && card.d === pd) card.file = new File([b], 'paper-thieves.png', { type: 'image/png' }); }, 'image/png'); } catch { /* tombol tetap memakai teks */ } }, 900);
   $('earn').textContent = `${mine.st} karya dicuri, ${mine.sv} pencurian digagalkan, +${roundRep} reputasi.`;
   c.fillStyle = C.red; c.fillRect(0, 0, 520, 430); c.fillStyle = '#C41236'; for (let i = 0; i < 14; i++) { c.beginPath(); c.moveTo(260, 240); c.arc(260, 240, 600, i * .4488, i * .4488 + .2244); c.fill(); } dots(c, 0, 200, 520, 430, 18, 7, C.deep, 1); c.save(); c.translate(260, 240); c.rotate(-.05); const b = sticker(bustSprite(v.p[top.i][F.look], 560, { mood: 'grin' }), 10); c.drawImage(b, -b.width / 2, -b.height / 2 + 6); c.restore();
   $('ranks').replaceChildren(...rank.map((r, i) => { const li = document.createElement('li'); li.className = r.i === me ? 'me' : v.m && v.p[r.i][F.team] === v.p[me][F.team] ? 'mate' : ''; for (const [t, x] of [['b', i + 1], ['span', r.i === me ? 'Kamu, ' + n(r.i) : n(r.i)], ['span', rp(r.w)], ['span', r.st + ' curian']]) { const s = document.createElement(t); s.textContent = x; li.append(s); } return li; }));
@@ -193,11 +217,12 @@ function hud(v, me, dt) {
   let goal = ''; if (step === 0) { goal = 'Pergi ke balai lelang dan beli dua karya. Karya yang dipajang menghasilkan uang.'; if (Math.hypot(x, y) > 320) W.hint = [0, 0]; }
   else if (step === 1) { if (v.t < D.OPENING + 1) goal = 'Kumpulkan karya dulu. Segel semua galeri sebentar lagi lepas.'; else { goal = near >= 0 && !ally(near) ? (p[F.card] >= 0 ? 'Bersiap di dekat karya incaranmu, lalu tekan Curi.' : 'Tekan Kartu untuk hadiah 3x lipat, atau langsung Curi.') : 'Sekarang datangi galeri lawan yang ada karyanya.'; if (gi < 0 && p[F.card] < 0) { let b = 1e9; D.GALLERIES.forEach(g => { if (ally(g.i) || v.sh[g.i] > 0 || !v.g[g.i].s.some(Boolean)) return; const d = Math.hypot(g.x - x, g.y - y); if (d < b) { b = d; W.hint = [g.x + (g.door.s === 'E' ? 300 : g.door.s === 'W' ? -300 : g.door.o), g.y + (g.door.s === 'S' ? 230 : g.door.s === 'N' ? -230 : g.door.o)]; } }); } } }
   else if (step === 2) goal = 'Bawa pulang ke galerimu. Jangan sampai kena pukul!';
+  const LS = G.lesson; $('hud').classList.toggle('train', !!LS); if (LS) { goal = LS.text; W.hint = LS.hint; $('goal').dataset.n = `Langkah ${LS.i + 1} dari ${LS.n}`; } for (const b of $('pad').children) b.classList.toggle('pulse', !!LS && b.id === LS.focus);
   hudT -= dt; if (hudT > 0) return; hudT = .08;
   shown += (cash - shown) * .45; if (Math.abs(cash - shown) < 2) shown = cash; set($('money'), rp(shown));
   let inc = D.TICKET; GA.s.forEach(a => { if (a && a[1] < 0) inc += D.incomeOf(a[0]); }); set($('inc'), '+' + rp(inc) + '/dtk'); if (v.m) { let us = 0, them = 0; v.p.forEach((q, i) => { if (q[F.off]) return; if (ally(i)) us += q[F.worth]; else them += q[F.worth]; }); const d = us - them; set($('pos'), Math.abs(d) < 1 ? 'Seri' : (d > 0 ? 'Unggul ' : 'Tertinggal ') + rp(Math.abs(d))); $('duel').firstElementChild.style.width = Math.round(us / (us + them || 1) * 100) + '%'; } else set($('pos'), 'Peringkat ' + (1 + v.p.filter(q => q[F.worth] > p[F.worth]).length)); $('duel').hidden = !v.m;
   $('ev').hidden = ev < 0; if (ev >= 0) set($('ev'), `${D.EVENTS[ev].n} ${v.x[1]}`);
-  const left = Math.max(0, Math.ceil(v.left)); set($('time'), v.ph === 'main' ? `${left / 60 | 0}:${String(left % 60).padStart(2, '0')}` : 'Selesai'); $('clock').className = left <= 30 ? 'hot' : ''; if (left !== lastTick && v.ph === 'main') { if (left === 60) { au.sfx('alarm', .6); banner('1 MENIT LAGI', 'Amankan curianmu sebelum waktu habis.'); } if (left <= 10 && left > 0) { au.sfx('tick'); $('count').replaceChildren(ransom(String(left), left)); } } if (v.ph !== 'main' || left > 10) $('count').replaceChildren(); lastTick = left;
+  const left = Math.max(0, Math.ceil(v.left)); set($('time'), LS ? 'Latihan' : v.ph === 'main' ? `${left / 60 | 0}:${String(left % 60).padStart(2, '0')}` : 'Selesai'); $('clock').className = left <= 30 ? 'hot' : ''; if (left !== lastTick && v.ph === 'main') { if (left === 60) { au.sfx('alarm', .6); banner('1 MENIT LAGI', 'Amankan curianmu sebelum waktu habis.'); } if (left <= 10 && left > 0) { au.sfx('tick'); $('count').replaceChildren(ransom(String(left), left)); } } if (v.ph !== 'main' || left > 10) $('count').replaceChildren(); lastTick = left;
   const a = $('ba'); let t = 'Beli', s = '', off = true; if (carry) { t = 'Lari!'; } else if (loot) { t = 'Ambil'; s = D.RARITY[D.ART[v.o[0]].r].n; off = false; } else if (bl >= 0) { const pr = cost(v.l[bl][0]); t = 'Beli'; s = rp(pr); off = cash < pr; } else if (hs !== null) { t = 'Curi'; s = v.sh[gi] > 0 ? 'disegel' : D.RARITY[D.ART[v.g[gi].s[hs][0]].r].n; off = v.sh[gi] > 0 || p[F.prep] > 0; } else if (gi >= 0 && !ally(gi) && !v.p[gi][F.off]) t = 'Curi';
   set($('bat'), t); set($('bas'), s); a.classList.toggle('off', off); $('bc').classList.toggle('off', !canCard); $('bh').classList.toggle('off', carry); cd($('bc'), p[F.card] < 0 ? p[F.cardCd] : 0); cd($('bd'), p[F.dashCd]); const sk = D.SKILLS[p[F.look]], bs = $('bs'); if (bs.dataset.l !== String(p[F.look])) { bs.dataset.l = p[F.look]; set(bs.querySelector('em'), sk.n); const q = bs.querySelector('canvas').getContext('2d'); q.clearRect(0, 0, 110, 110); q.drawImage(headIcon(p[F.look], 110), 0, 0); } bs.classList.toggle('off', !!(sk.hit && carry)); cd(bs, p[F.skCd]);
   const home = gi === me; $('shop').hidden = !home || v.ph !== 'main'; if (home) { const c = [Math.max(100, inc * 9), Math.max(160, inc * 14)].map(n => Math.round(n / 10) * 10), ex = D.EXPAND[GA.o]; [...$('shop').children].forEach((b, i) => { const pr = i < 2 ? c[i] : ex; b.hidden = !pr; if (pr) { set(b.children[1], rp(pr)); b.classList.toggle('off', cash < pr); } }); }
