@@ -26,7 +26,7 @@ export class Net {
     if (!this.b) this.b = { x: p[F.x], y: p[F.y], vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, dx: 0, dy: 0 };
     // Koreksi prediksi dengan posisi yang sudah disahkan server
     // Dibandingkan pada pesan yang sama: posisi kita saat mengirim, dan posisi server saat menerima.
-    const [n, ax, ay] = m.a, down = p[F.stun] > 0, h = down ? this.b : n > (this.ackd || 0) && this.hist.get(n), ex = h ? (down ? p[F.x] : ax) - h.x : 0, ey = h ? (down ? p[F.y] : ay) - h.y : 0, er = Math.hypot(ex, ey), k = down || er > 90 ? 1 : er > 4 ? .35 : 0; this.ackd = Math.max(this.ackd || 0, n);
+    const [n, ax, ay] = m.a, jump = p[F.tp] !== this.tp || p[F.air] > 0 || (p[F.eff] & 64) > 0, down = p[F.stun] > 0 || jump, h = down ? this.b : n > (this.ackd || 0) && this.hist.get(n), ex = h ? (down ? p[F.x] : ax) - h.x : 0, ey = h ? (down ? p[F.y] : ay) - h.y : 0, er = Math.hypot(ex, ey), k = down || er > 90 ? 1 : er > 4 ? .35 : 0; this.ackd = Math.max(this.ackd || 0, n); this.tp = p[F.tp]; if (jump) { this.b.vx = this.b.vy = this.b.dash = 0; this.hist.clear(); }
     if (k) { this.b.x += ex * k; this.b.y += ey * k; for (const q of this.hist.values()) { q.x += ex * k; q.y += ey * k; } }
     for (const q of this.hist.keys()) if (q < n) this.hist.delete(q);
     if (!this.view) { this.view = s; this.cb.open(); }
@@ -35,7 +35,7 @@ export class Net {
     if (!this.last) return; const now = performance.now(), at = now - 110, B = this.buf; let i = B.length - 1; while (i > 0 && B[i].at > at) i--;
     const a = B[i], b = B[i + 1] || a, k = b === a ? 0 : Math.max(0, Math.min(1, (at - a.at) / (b.at - a.at))), v = { ...this.last };
     v.p = this.last.p.map((p, n) => { const o = p.slice(), q = a.p[n], r = b.p[n]; if (Math.hypot(r[0] - q[0], r[1] - q[1]) < 260) { o[0] = q[0] + (r[0] - q[0]) * k; o[1] = q[1] + (r[1] - q[1]) * k; } return o; }); v.t = this.last.t + (now - this.last.at) / 1000; this.view = v;
-    const p = this.last.p[this.me], f = v.ph !== 'main' || p[F.stun] > 0, sp = (p[F.ck] >= 0 ? D.CARRY_SPEED : D.SPEED) * (p[F.slow] ? .45 : 1); D.stepBody(this.b, f ? 0 : this.ix, f ? 0 : this.iy, sp, Math.min(dt, .05)); this.self = { x: this.b.x, y: this.b.y }; v.p[this.me][F.vx] = this.b.vx; v.p[this.me][F.vy] = this.b.vy;
+    const p = this.last.p[this.me], f = v.ph !== 'main' || p[F.stun] > 0 || p[F.air] > 0 || (p[F.eff] & 64) > 0, sp = p[F.spd]; D.stepBody(this.b, f ? 0 : this.ix, f ? 0 : this.iy, sp, Math.min(dt, .05)); this.self = { x: this.b.x, y: this.b.y }; v.p[this.me][F.vx] = this.b.vx; v.p[this.me][F.vy] = this.b.vy;
     // Kirim cepat saat arah berubah, jarang saat lurus atau diam.
     const turn = Math.hypot(this.ix - (this.lx || 0), this.iy - (this.ly || 0)), idle = !this.ix && !this.iy, due = turn > .1 || (idle && turn > 0) ? 50 : idle ? 1000 : 160;
     if (now - this.sent > due && this.ws.readyState === 1) { this.sent = now; this.lx = this.ix; this.ly = this.iy; const n = ++this.seq; this.hist.set(n, { x: this.b.x, y: this.b.y }); this.ws.send(JSON.stringify([0, n, Math.round(this.ix * 100), Math.round(this.iy * 100)])); }
@@ -44,7 +44,7 @@ export class Net {
   input(x, y) { const m = Math.max(1, Math.hypot(x, y)); this.ix = x / m; this.iy = y / m; }
   act(c, a) {
     if (this.ws.readyState !== 1) return; this.ws.send(JSON.stringify(a === undefined ? [1, c] : [1, c, a]));
-    const p = this.last && this.last.p[this.me]; if (c === 'd' && p && p[F.dashCd] <= 0 && p[F.stun] <= 0 && !(this.dcd > performance.now())) { this.dcd = performance.now() + D.DASH_CD * 1000; const m = Math.hypot(this.ix, this.iy); this.b.dx = m > .1 ? this.ix / m : p[F.fx]; this.b.dy = m > .1 ? this.iy / m : p[F.fy]; this.b.dash = p[F.ck] >= 0 ? D.DASH_TIME * .6 : D.DASH_TIME; }
+    const p = this.last && this.last.p[this.me]; if (c === 'd' && p && p[F.dashCd] <= 0 && p[F.stun] <= 0 && !(p[F.eff] & 80) && !p[F.air] && !(this.dcd > performance.now())) { this.dcd = performance.now() + D.DASH_CD * 1000; const m = Math.hypot(this.ix, this.iy); this.b.dx = m > .1 ? this.ix / m : p[F.fx]; this.b.dy = m > .1 ? this.iy / m : p[F.fy]; this.b.dash = p[F.ck] >= 0 ? D.DASH_TIME * .6 : D.DASH_TIME; }
   }
   close() { this.done = true; this.ws.close(); }
 }

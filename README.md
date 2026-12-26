@@ -9,7 +9,7 @@ Game pencurian galeri seni bergaya potongan kertas. Main solo lawan 7 bot, atau 
 |---|---|---|
 | Bergerak | WASD atau panah | Geser di sisi kiri layar |
 | Beli / curi | E | Tombol besar kanan bawah |
-| Pukul, kartu, lesat | F, Q, Spasi | Tombol di kanan |
+| Pukul, kartu, lesat, skill | F, Q, Spasi, R | Tombol di kanan |
 | Layar penuh | Tombol di kanan atas | Otomatis di Android. Di iPhone: Bagikan, lalu Tambahkan ke Layar Utama |
 
 ## Perintah
@@ -24,7 +24,7 @@ Deploy pertama dari komputer sendiri: jalankan `npx wrangler login`, lalu `npm r
 ## Isi
 | Berkas | Fungsi |
 |---|---|
-| `public/js/data.js` | Harga, waktu, kecepatan, peta, dan daftar karya. Ubah keseimbangan game di sini. |
+| `public/js/data.js` | Karakter, skill, harga, waktu, kecepatan, peta, dan daftar karya. Ubah keseimbangan game di sini. |
 | `public/js/sim.js` | Mesin permainan dan bot. Dipakai browser (solo) dan server (online). |
 | `public/js/draw.js` | Gambar karakter dan karya seni, semuanya dari kode. |
 | `public/js/world.js` | Menggambar kota. |
