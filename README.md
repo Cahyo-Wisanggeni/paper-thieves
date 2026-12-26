@@ -6,6 +6,7 @@ Game pencurian galeri seni bergaya potongan kertas. Main solo lawan bot, atau on
 
 ## Fitur
 - **Mode:** bebas (8 pemain) atau tim 2v2, 3v3, 4v4. Teman setim aman dari pukulan dan curian, dan curian boleh diantar ke galeri mereka.
+- **20 karakter**, masing-masing dengan satu skill. Sepuluh terbuka dari awal, sisanya lewat reputasi.
 - **Kejadian malam:** dua kali per ronde, dipilih dari listrik padam, lelang kilat, dan truk mogok.
 - **Buronan:** pemimpin peringkat ditandai. Mencuri darinya memberi bonus.
 - **Bot:** Santai, Normal, Ganas. Di mode solo dan ruang teman.
