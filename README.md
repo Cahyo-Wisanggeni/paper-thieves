@@ -42,4 +42,7 @@ Deploy pertama dari komputer sendiri: jalankan `npx wrangler login`, lalu `npm r
 | `scripts/embed.mjs` | Menanam isi `public/` ke dalam Worker saat dev dan deploy. |
 | `src/worker.js` | Server Cloudflare: satu Durable Object per ruangan. |
 
+## Versi Roblox
+Ada di folder [`roblox/`](roblox/README.md): aturan yang sama, dengan dunia 3D, lobby, dan sesi berwaktu. Buka `roblox/PaperThieves.rbxl` di Roblox Studio.
+
 Font berlisensi SIL OFL: Barlow Condensed, Bowlby One, Abril Fatface, Rubik Mono One. Teks lisensinya ada di `licenses/`.

@@ -1,0 +1,14 @@
+{
+  "name": "PaperThieves",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": { "$properties": { "StreamingEnabled": false, "FallenPartsDestroyHeight": -120 } },
+    "ReplicatedStorage": { "PaperThieves": { "$path": "src/shared" } },
+    "ServerScriptService": { "PaperThieves": { "$path": "src/server" } },
+    "StarterGui": { "$properties": { "ScreenOrientation": "LandscapeSensor" } },
+    "StarterPlayer": {
+      "$properties": { "CameraMaxZoomDistance": 48, "CameraMinZoomDistance": 6 },
+      "StarterPlayerScripts": { "PaperThieves": { "$path": "src/client" } }
+    }
+  }
+}
