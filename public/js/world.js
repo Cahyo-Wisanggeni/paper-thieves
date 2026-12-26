@@ -26,7 +26,7 @@ const signOf = g => { const d = g.door; return d.s === 'N' || d.s === 'S' ? [g.x
 
 export class World {
   constructor(cv) { this.cv = cv; this.c = cv.getContext('2d'); this.cam = { x: 0, y: 0, z: 1 }; this.fx = []; this.anim = Array.from({ length: 8 }, () => ({ ph: 0, flip: 1, sq: 0, swing: 0, lx: 0, ly: 0 })); this.shake = 0; this.icons = new Map(); this.time = 0; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; this.inset = { t: 120, b: 40 }; this.resize(); }
-  resize() { const r = Math.min(2, devicePixelRatio || 1); this.dpr = r; this.W = innerWidth; this.H = innerHeight; this.cv.width = this.W * r; this.cv.height = this.H * r; this.pat = null; this.base = Math.max(.64, Math.min(1.5, Math.sqrt(this.W * this.H) / 820)); }
+  resize() { const r = Math.min(2, devicePixelRatio || 1); this.dpr = r; this.W = this.cv.clientWidth || innerWidth; this.H = this.cv.clientHeight || innerHeight; const hs = getComputedStyle(document.getElementById('hud')); this.safe = [parseFloat(hs.paddingLeft) || 0, parseFloat(hs.paddingRight) || 0]; this.cv.width = this.W * r; this.cv.height = this.H * r; this.pat = null; this.base = Math.max(.64, Math.min(1.5, Math.sqrt(this.W * this.H) / 820)); }
   icon(l) { let s = this.icons.get(l); if (!s) { s = sticker(headIcon(l, 150), 6); this.icons.set(l, s); } return s; }
   proj(x, y, h = 0) { return [this.ox + this.z * (x * ca - y * sa), this.oy + this.z * ((x * sa + y * ca) * K - h)]; }
   ground() { const z = this.z; this.c.setTransform(z * ca, z * sa * K, -z * sa, z * ca * K, this.ox, this.oy); }
@@ -167,10 +167,10 @@ export class World {
     P.forEach((p, i) => { if (i !== me && p[F.cg] === me) t.push([p[F.x], p[F.y], C.red, '#fff', 'PENCURI!', 1]); });
     if (m[F.card] >= 0 && m[F.ck] < 0) { const g = GALLERIES[m[F.card]]; t.push([g.x, g.y, C.red, '#fff', 'TARGET', 1]); }
     if (this.hint) t.push([...this.hint, C.gold, C.ink, 'KE SINI', 1]);
-    const c = this.c, d = this.dpr, cw = this.cv.width, ch = this.cv.height, l = 46 * d, tp = this.inset.t * d, bt = this.inset.b * d;
+    const c = this.c, d = this.dpr, cw = this.cv.width, ch = this.cv.height, l = (46 + Math.max(...this.safe)) * d, padX = cw - (244 + this.safe[1]) * d, padY = ch - 236 * d, tp = this.inset.t * d, bt = this.inset.b * d;
     for (const [x, y, bg, fg, txt, big] of t) {
       const [X, Y] = this.proj(x, y, 30); if (X > l && X < cw - l && Y > tp && Y < ch - bt) continue;
-      const cx = cw / 2, cy = (tp + ch - bt) / 2, dx = X - cx, dy = Y - cy, k = Math.min((cw / 2 - l) / Math.abs(dx || 1), ((ch - bt - tp) / 2) / Math.abs(dy || 1)), ax = cx + dx * k, ay = cy + dy * k, a = Math.atan2(dy, dx), s = (big ? 1 + Math.sin(this.time * 9) * .1 : .8) * d;
+      const cx = cw / 2, cy = (tp + ch - bt) / 2, dx = X - cx, dy = Y - cy, k = Math.min((cw / 2 - l) / Math.abs(dx || 1), ((ch - bt - tp) / 2) / Math.abs(dy || 1)), under = cx + dx * k > padX && cy + dy * k > padY, side = under && this.H < 520, ax = side ? padX : cx + dx * k, ay = under && !side ? padY : cy + dy * k, a = Math.atan2(dy, dx), s = (big ? 1 + Math.sin(this.time * 9) * .1 : .8) * d;
       c.save(); c.translate(ax, ay); c.save(); c.rotate(a); c.scale(s, s); poly(c, [22, 0, -12, -20, -4, 0, -12, 20]); c.lineJoin = 'round'; c.lineWidth = 9; c.strokeStyle = bg === C.paper ? C.ink : '#fff'; c.stroke(); c.fillStyle = bg; c.fill(); c.lineWidth = 3; c.strokeStyle = C.ink; c.stroke(); c.restore();
       const z = this.z; this.z = d; this.tag(txt, Math.max(-ax + 44 * d, Math.min(cw - ax - 44 * d, -Math.cos(a) * 40 * d)), -Math.sin(a) * 34 * d - (Math.abs(Math.sin(a)) < .35 ? 26 * d : 0), big ? 15 : 12, bg, fg, .12, C.ink); this.z = z; c.restore();
     }

@@ -4,6 +4,14 @@ Game pencurian galeri seni bergaya potongan kertas. Main solo lawan 7 bot, atau 
 
 **Main sekarang:** https://paper-thieves.mainkartu.workers.dev
 
+## Kontrol
+| | Laptop | HP (mendatar) |
+|---|---|---|
+| Bergerak | WASD atau panah | Geser di sisi kiri layar |
+| Beli / curi | E | Tombol besar kanan bawah |
+| Pukul, kartu, lesat | F, Q, Spasi | Tombol di kanan |
+| Layar penuh | Tombol di kanan atas | Otomatis di Android. Di iPhone: Bagikan, lalu Tambahkan ke Layar Utama |
+
 ## Perintah
 ```
 npm install
