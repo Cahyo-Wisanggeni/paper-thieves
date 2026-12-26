@@ -45,6 +45,22 @@ export const SKILLS = [
   { n: 'Terkam', cd: 14, hit: 1, d: 'Melompat ke lawan terdekat dan menjatuhkannya.' },
 ];
 export const BANANA_R = 30, BANANA_LIFE = 25;
+
+// Kursi tiap tim untuk 2v2, 3v3, 4v4. Letaknya simetris terhadap balai lelang. Kursi lain ditutup.
+export const TEAMS = { 2: [[0, 2], [4, 6]], 3: [[0, 1, 2], [4, 5, 6]], 4: [[0, 1, 2, 3], [4, 5, 6, 7]] };
+// skill = [minimum, rentang], act = keagresifan, sense = jangkauan sadar, heat = jeda antar-incaran ke pemain.
+export const BOTS = [
+  { n: 'Santai', skill: [.08, .25], act: .45, sense: .6, heat: 48, speed: .82, think: 6, shop: .7, rep: .5 },
+  { n: 'Normal', skill: [.35, .6], act: 1, sense: 1, heat: 26, speed: .9, think: 5, shop: .8, rep: 1 },
+  { n: 'Ganas', skill: [.85, .3], act: 1.8, sense: 1.35, heat: 13, speed: .92, think: 1.5, shop: .97, rep: 1.5 },
+];
+export const EVENTS = [
+  { n: 'Listrik padam', t: 25, d: 'Kota gelap. Alarm mati, saatnya mencuri.' },
+  { n: 'Lelang kilat', t: 20, d: 'Semua karya setengah harga.' },
+  { n: 'Truk mogok', t: 45, d: 'Ada karya mahal di truk. Siapa cepat, dia dapat.' },
+];
+export const TRUCKS = [[-420, -360], [420, 360], [-420, 360], [420, -360]];
+export const WANTED_FROM = 75, WANTED_EVERY = 20, HOLD = 45;
 export const ADJ = ['Gesit', 'Senyap', 'Nekat', 'Licik', 'Sobek', 'Kusut', 'Tajam', 'Miring', 'Lipat', 'Bandel', 'Necis', 'Misterius'];
 export const CARDS = [
   'Karyamu jadi milikku malam ini.',

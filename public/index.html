@@ -28,17 +28,17 @@
     <div id="masks" role="radiogroup" aria-label="Pilih topeng"></div>
     <p id="skill"></p>
     <p id="repline"></p>
-    <div class="go"><button id="solo" class="big">Main solo<small>lawan 7 bot</small></button><button id="online" class="big alt" hidden>Main online<small>sampai 8 pemain</small></button></div>
+    <div class="go"><button id="solo" class="big">Main solo<small>bebas atau tim, lawan bot</small></button><button id="online" class="big alt" hidden>Main online<small>bebas atau tim, 2–8 orang</small></button></div>
     <div class="row"><button id="how">Cara main</button><button id="room" hidden>Ruang teman</button><button class="fs">Layar penuh</button></div>
   </div>
 </section>
 
 <div id="hud" hidden>
   <div id="cash"><b id="money">Rp0</b><span><i id="inc"></i><i id="pos"></i></span></div>
-  <div id="clock"><b id="time">6:00</b></div>
+  <div id="clock"><b id="time">6:00</b><span id="duel" hidden><i></i></span></div>
   <div class="tools"><button class="fs" aria-label="Layar penuh"><svg viewBox="0 0 24 24"><path/></svg></button><button id="mute" aria-label="Suara"></button><button id="quit" aria-label="Keluar"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
   <div id="status" hidden></div>
-  <div id="left"><div id="goal" hidden></div><div id="feed" aria-live="polite"></div></div>
+  <div id="left"><div id="ev" hidden></div><div id="goal" hidden></div><div id="feed" aria-live="polite"></div></div>
   <div id="shop" hidden>
     <button data-a="g"><b>Lem</b><span></span><kbd>1</kbd></button>
     <button data-a="i"><b>Tinta</b><span></span><kbd>2</kbd></button>
@@ -58,7 +58,7 @@
 
 <section id="over" hidden><article><p class="mast"><span id="paperdate"></span>Koran Tengah Malam</p><h2 id="headline"></h2><div class="lede"><canvas id="photo" width="520" height="430"></canvas><div><p id="story"></p><p id="earn"></p></div></div><ol id="ranks"></ol><div class="row"><button id="again" class="big">Main lagi</button><button id="tomenu">Ke menu</button></div></article></section>
 
-<dialog id="dlg"><div id="dlgbody"></div><button id="dlgx">Tutup</button></dialog>
+<dialog id="dlg"><button id="dlgx">Tutup</button><div id="dlgbody"></div></dialog>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

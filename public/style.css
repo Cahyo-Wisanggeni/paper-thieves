@@ -163,6 +163,20 @@ kbd{display:none}
 }
 @media(orientation:portrait){#over .row{position:sticky;bottom:calc(-24px - var(--sb));margin:0 -20px -22px;padding:8px 20px 14px;background:var(--paper)}}
 
+#duel{display:block;width:92px;height:11px;margin:1px auto 3px;padding:2px;background:var(--ink);transform:skewX(-10deg)}
+#duel i{display:block;height:100%;background:var(--gold);transition:width .3s}
+#ev{padding:3px 16px 5px 10px;background:var(--red);color:#fff;font:italic 900 19px/1.1 "Barlow Condensed";clip-path:polygon(0 0,100% 6%,97% 100%,1% 94%)}
+#ranks .mate{background:#FFE88A}
+.cutin.ev{height:min(24vh,170px)}.cutin.ev .tx{left:8%;right:8%;top:50%;width:auto;text-align:center}.cutin.ev .rs{font-size:min(calc(78vw/var(--n)),60px)}.cutin.ev p{text-align:center;font-size:min(4.4vw,24px)}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}.chips b{flex:0 0 58px;align-self:center;font-size:17px}
+dialog .chips button{min-height:44px;padding:0 14px;background:#DDD3D7;color:var(--ink);font-size:19px}dialog .chips [aria-checked=true]{background:var(--red);color:#fff}
+#dlgx{float:right;position:sticky;top:0;z-index:1;min-height:44px;margin:-6px -4px 6px 10px}
+dialog .opt{position:sticky;bottom:calc(-1*clamp(12px,3vh,18px));margin:0;padding:8px 0 clamp(12px,3vh,18px);background:var(--paper)}
+dialog .opt .y{flex:1 1 150px;max-width:240px}
+@media(max-width:420px){.chips{gap:5px}.chips b{flex-basis:44px}dialog .chips button{padding:0 10px}}
+#note{margin:0 0 12px;font-size:17px;line-height:1.3}
+@media(max-height:519px){dialog h3{display:inline-block}dialog #code{display:inline-block;width:170px;height:44px;margin:0 0 8px 16px;font-size:22px;vertical-align:middle}dialog .chips{margin-bottom:7px}dialog h3{margin-bottom:8px;font-size:28px}#note{margin-bottom:8px;font-size:16px}#ev{font-size:16px}}
+
 dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100% - 24px);border:0;padding:clamp(14px,3vh,22px) 20px clamp(12px,3vh,18px);background:var(--paper);color:var(--ink);font-size:18px;overflow:auto;touch-action:pan-y;user-select:text}
 dialog::backdrop{background:rgba(21,21,25,.78)}
 dialog h3{margin:0 0 10px;font:italic 900 34px/1 "Barlow Condensed"}
