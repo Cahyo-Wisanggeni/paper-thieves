@@ -35,7 +35,7 @@ async function load() {
   if (!key) { $('login').hidden = false; return; }
   let r; try { r = await fetch('/api/stats', { headers: { authorization: 'Bearer ' + key }, cache: 'no-store' }); } catch { $('login').hidden = false; $('err').textContent = 'Tidak bisa tersambung. Coba muat ulang.'; return; }
   if (!r.ok) { $('login').hidden = false; $('page').hidden = true; $('err').textContent = 'Kuncinya tidak cocok.'; return; }
-  data = await r.json(); mem.set(key); if (location.hash) history.replaceState(null, '', location.pathname); $('login').hidden = true; $('page').hidden = false; await document.fonts.ready; draw();
+  data = await r.json(); mem.set(key); if (location.hash) history.replaceState(null, '', location.pathname); await document.fonts.ready; $('login').hidden = true; draw(); $('page').hidden = false;
 }
 $('login').onsubmit = e => { e.preventDefault(); key = $('key').value.trim(); $('err').textContent = ''; load(); };
 document.querySelectorAll('.chips button').forEach(b => { b.onclick = () => { span = +b.dataset.d; draw(); }; });
