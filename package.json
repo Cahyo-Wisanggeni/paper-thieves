@@ -1,6 +1,13 @@
 {
   "name": "paper-thieves",
-  "version": "1.0.0",
+  "version": "1.3.0",
+  "description": "Game pencurian galeri seni bergaya potongan kertas, solo dan online",
+  "author": "Cahyo Wisanggeni",
+  "homepage": "https://paper-thieves.mainkartu.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Cahyo-Wisanggeni/paper-thieves.git"
+  },
   "private": true,
   "type": "module",
   "scripts": {
