@@ -1,0 +1,149 @@
+import * as D from './data.js';
+import { F } from './sim.js';
+import { C, bustSprite, bust, headIcon, sticker, canvas, dots } from './draw.js';
+import { World, rp, stickToWorld } from './world.js';
+import { Local, Net } from './net.js';
+import * as au from './audio.js';
+
+const $ = id => document.getElementById(id), W = new World($('cv')), pick = a => a[Math.random() * a.length | 0];
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('pt.' + k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('pt.' + k, JSON.stringify(v)); } catch { /* mode privat */ } } };
+let rep = store.get('rep', 0), look = store.get('look', 0), adj = store.get('adj', Math.random() * D.ADJ.length | 0), sound = store.get('sound', true), taught = store.get('taught', 0);
+if (!(D.LOOKS[look] && rep >= D.LOOKS[look].rep)) look = 0; if (!D.ADJ[adj]) adj = 0;
+let G = null, play = false, mode = '', roundRep = 0;
+
+// ---------- Huruf potongan majalah ----------
+const FONTS = ['"Bowlby One"', '"Abril Fatface"', '"Rubik Mono One"', 'italic 900 1em "Barlow Condensed"'], TINT = [[C.ink, '#fff'], ['#fff', C.ink], [C.gold, C.ink], ['#fff', C.red], [C.ink, C.gold], [C.rose, C.ink]];
+function ransom(txt, s = 1) {
+  const el = document.createElement('span'); el.className = 'rs';
+  [...txt].forEach((ch, i) => { if (ch === ' ') { el.append(' '); return; } const n = i * 7 + s * 13, l = document.createElement('i'), f = FONTS[(n * 5 + (n >> 2)) % 4], [b, c] = TINT[(n * 3 + (i >> 1)) % 6], j = k => ((n * 37 + k * 53) % 11); l.textContent = ch; if (f.includes('900')) l.style.font = f; else l.style.fontFamily = f; l.style.cssText += `;background:${b};color:${c};transform:rotate(${(j(1) - 5) * 1.5}deg) translateY(${(j(2) - 5) * .9}%) scale(${.9 + j(3) * .018});clip-path:polygon(${j(4) * .6}% ${j(5) * .7}%,${100 - j(6) * .6}% ${j(7) * .6}%,${100 - j(8) * .5}% ${100 - j(9) * .6}%,${j(10) * .6}% ${100 - j(1) * .5}%)`; el.append(l); }); return el;
+}
+
+// ---------- Menu ----------
+$('t1').append(ransom('PAPER', 2)); $('t2').append(ransom('THIEVES', 5));
+const nameOf = (l, a) => D.LOOKS[l].n + ' ' + D.ADJ[a];
+const heroC = new Map();
+function drawHero(blink) { const k = look + (blink ? 'b' : ''); if (!heroC.has(k)) heroC.set(k, sticker(bustSprite(look, 1000, { mood: look % 2 ? 'grin' : 'smirk', blink }), 17)); const c = $('hero').getContext('2d'); c.clearRect(0, 0, 1100, 1100); c.drawImage(heroC.get(k), 32, 32); }
+function menu() {
+  $('who').textContent = nameOf(look, adj); drawHero();
+  const nx = D.LOOKS.find(l => l.rep > rep); $('repline').textContent = `Reputasi ${rep.toLocaleString('id-ID')}` + (nx ? `. Topeng ${nx.n} terbuka di ${nx.rep.toLocaleString('id-ID')}.` : '. Semua topeng terbuka.');
+  $('masks').replaceChildren(...D.LOOKS.map((l, i) => { const b = document.createElement('button'), open = rep >= l.rep; b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', i === look); b.setAttribute('aria-label', l.n + (open ? '' : `, terkunci, butuh reputasi ${l.rep}`)); if (!open) b.className = 'lock'; b.append(headIcon(i, 130)); b.onclick = () => { au.wake(); if (!open) { au.sfx('no'); $('repline').textContent = `Topeng ${l.n} butuh reputasi ${l.rep.toLocaleString('id-ID')}. Curi pakai kartu untuk 3x lipat.`; return; } au.sfx('click'); look = i; store.set('look', i); menu(); }; return b; }));
+}
+setInterval(() => { if (!play && !$('menu').hidden) { drawHero(true); setTimeout(() => !play && drawHero(), 130); } }, 3400);
+$('reroll').onclick = () => { au.wake(); au.sfx('click'); let a; do a = Math.random() * D.ADJ.length | 0; while (a === adj); adj = a; store.set('adj', a); menu(); };
+
+function dialog(html, after) { $('dlgbody').innerHTML = html; $('dlg').showModal(); after && after(); }
+$('dlgx').onclick = () => $('dlg').close();
+$('how').onclick = () => { au.wake(); dialog(`<h3>Cara main</h3><ol><li>Beli karya di balai lelang. Karya yang dipajang menghasilkan uang tiap detik.</li><li>Masuk ke galeri lawan, tekan <b>Curi</b> di dekat karya, lalu bawa pulang ke galerimu.</li><li>Kirim <b>Kartu</b> sebelum mencuri. Lawan diberi waktu ${D.CARD_PREP} detik untuk bersiap, tetapi reputasimu 3x lipat dan ada bonus uang.</li><li>Galerimu didatangi pencuri? <b>Pukul</b> dia sampai karyanya jatuh, atau pasang lem dan bom tinta.</li><li>Yang kecurian mendapat asuransi 30%, segel ${D.SHIELD} detik, dan bonus balas dendam.</li><li>Setelah 6 menit, galeri paling berharga menang.</li></ol><p>HP: geser di sisi kiri layar untuk bergerak. Laptop: WASD atau panah, lalu E, F, Q, dan Spasi.</p>`); };
+$('solo').onclick = () => start('solo');
+$('online').onclick = () => start('online');
+$('room').onclick = () => { au.wake(); const code = Array.from({ length: 4 }, () => pick([...'ABCDEFGHJKMNPRSTUVWXYZ'])).join(''); dialog(`<h3>Ruang teman</h3><p>Pakai kode yang sama supaya masuk ke kota yang sama. Kursi kosong diisi bot.</p><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Kode ruang"><div class="opt"><button class="y" id="join">Masuk</button><button id="copy">Salin tautan</button></div>`, () => { const c = $('code'); c.value = code; const clean = () => c.value.toLowerCase().replace(/[^a-z0-9]/g, ''); $('join').onclick = () => { if (clean().length < 3) { c.focus(); return; } $('dlg').close(); start('room', clean()); }; $('copy').onclick = async () => { const u = new URL(location.href); u.hash = 'ruang-' + clean(); try { await navigator.clipboard.writeText(u.href); $('copy').textContent = 'Tersalin'; } catch { $('copy').textContent = u.hash.slice(7).toUpperCase(); } }; }); };
+fetch('api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.online) { $('online').hidden = $('room').hidden = false; const m = location.hash.match(/^#ruang-([a-z0-9]{3,8})$/); if (m) { $('room').click(); $('code').value = m[1].toUpperCase(); } } }).catch(() => {});
+
+function start(m, room, n = 1) {
+  au.wake(); au.sfx('click'); mode = m; roundRep = 0;
+  const cb = { open: enter, full: () => { if (m === 'online' && n < 6) start(m, room, n + 1); else fail('Ruang itu sudah penuh.'); }, close: r => fail(r === 'gagal' ? 'Tidak bisa tersambung ke server.' : 'Sambungan terputus.') };
+  if (m === 'solo') { G = new Local(look, adj); enter(); } else { $('repline').textContent = 'Menyambungkan...'; G = new Net(m === 'room' ? 'r-' + room : 'publik-' + n, look, adj, cb); }
+}
+function fail(t) { leave(); $('repline').textContent = t; }
+function enter() { play = true; W.cam.on = 0; W.fx = []; $('menu').hidden = $('over').hidden = true; $('hud').hidden = false; $('feed').replaceChildren(); $('cut').replaceChildren(); au.startMusic(); step = taught ? 9 : 0; }
+function leave() { play = false; if (G) G.close(); G = null; au.stopMusic(); $('hud').hidden = $('over').hidden = true; $('cut').replaceChildren(); $('menu').hidden = false; menu(); }
+$('tomenu').onclick = leave;
+$('quit').onclick = () => { dialog('<h3>Keluar dari kota?</h3><p>Reputasi yang sudah kamu dapat tetap tersimpan.</p><div class="opt"><button class="y" id="yes">Keluar</button></div>', () => { $('yes').onclick = () => { $('dlg').close(); leave(); }; }); };
+$('again').onclick = () => { au.sfx('click'); $('over').hidden = true; if (G && G.solo) { G.again(); W.cam.on = 0; roundRep = 0; } };
+const muteIcon = () => { $('mute').innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9.500v5h4l5 4v-13l-5 4z" fill="#fff"/>${sound ? '<path d="M16.500 9q2 3 0 6M19 6.500q4 5.500 0 11"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>'}</svg>`; }; muteIcon(); au.setSound(sound);
+$('mute').onclick = () => { sound = !sound; store.set('sound', sound); au.wake(); au.setSound(sound); muteIcon(); };
+
+// ---------- Kontrol ----------
+const keys = new Set(), stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, KEY = { KeyE: 'a', Enter: 'a', KeyF: 'h', KeyJ: 'h', Space: 'd', ShiftLeft: 'd', KeyQ: 'c', KeyK: 'c', Digit1: 'g', Digit2: 'i', Digit3: 'u' };
+addEventListener('keydown', e => { if (!play || $('dlg').open || !$('over').hidden) return; if (/^(Arrow|Key[WASD]|Space)/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code); if (KEY[e.code]) { e.preventDefault(); act(KEY[e.code]); } });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); endStick(); });
+function act(c) { if (!G || !G.view || G.view.ph !== 'main') return; au.wake(); G.act(c); }
+document.querySelectorAll('#pad button,#shop button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); act(b.dataset.a); if (navigator.vibrate) navigator.vibrate(8); }));
+const st = $('stick'), knob = st.firstElementChild;
+$('cv').addEventListener('pointerdown', e => { if (!play) return; if (e.pointerType === 'mouse') { act('h'); return; } if (stick.id !== null) return; stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; st.style.opacity = 1; st.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; knob.style.transform = ''; try { $('cv').setPointerCapture(e.pointerId); } catch { /* sudah lepas */ } });
+$('cv').addEventListener('pointermove', e => { if (e.pointerId !== stick.id) return; let x = e.clientX - stick.ox, y = e.clientY - stick.oy; const m = Math.hypot(x, y), R = 50; if (m > R * 1.7) { stick.ox += x * (1 - R * 1.7 / m); stick.oy += y * (1 - R * 1.7 / m); st.style.transform = `translate(${stick.ox}px,${stick.oy}px)`; } const k = m > R ? R / m : 1; x *= k; y *= k; knob.style.transform = `translate(${x}px,${y}px)`; const q = Math.hypot(x, y) / R; stick.x = q < .2 ? 0 : x / R; stick.y = q < .2 ? 0 : y / R; if (q > .75) { stick.x /= q; stick.y /= q; } });
+function endStick(e) { if (e && e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; st.style.opacity = 0; }
+for (const n of ['pointerup', 'pointercancel']) $('cv').addEventListener(n, endStick);
+addEventListener('contextmenu', e => e.preventDefault()); addEventListener('gesturestart', e => e.preventDefault());
+function readInput() { const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0; let x = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA') + stick.x, y = k('ArrowDown', 'KeyS') - k('ArrowUp', 'KeyW') + stick.y; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } G.input(...stickToWorld(x, y)); }
+
+// ---------- Cut-in dan kabar ----------
+let cutT;
+function cutin(l, big, small, o = {}) {
+  const el = document.createElement('div'); el.className = 'cutin' + (o.sm ? ' sm' : '') + (o.gold ? ' gold' : ''); el.innerHTML = '<div class="w"></div><div class="k"></div>'; const cv = sticker(bustSprite(l, 620, { mood: o.mood }), 11), tx = document.createElement('div'); tx.className = 'tx'; const rs = ransom(big, l + 1); rs.style.setProperty('--n', [...big].length); tx.append(rs); const p = document.createElement('p'); p.textContent = small; tx.append(document.createElement('br'), p); el.append(cv, tx); $('cut').replaceChildren(el); clearTimeout(cutT); cutT = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 210); }, o.ms || 1500);
+}
+function feed(t, c = '') { const p = document.createElement('p'); p.textContent = t; p.className = c; const f = $('feed'); f.append(p); while (f.children.length > 4) f.firstChild.remove(); setTimeout(() => p.remove(), 4200); }
+const NO = { cash: 'Uangmu belum cukup.', full: 'Pajanganmu penuh dengan karya yang lebih mahal.', seal: 'Galeri ini sedang disegel.', prep: 'Tunggu hitungan kartumu selesai.', trap: 'Maksimal 3 perangkap sejenis.' };
+function gain(r) { rep += r; roundRep += r; store.set('rep', rep); }
+function onEvent(e, v, me) {
+  const P = v.p, nm = i => i === me ? 'Kamu' : W.name(P[i]), at = i => i === me && G.self ? [G.self.x, G.self.y] : [P[i][F.x], P[i][F.y]], far = i => { const [x, y] = at(i), [a, b] = at(me); return Math.max(0, 1 - Math.hypot(x - a, y - b) / 900); };
+  switch (e.e) {
+    case 'night': W.cam.on = 0; roundRep = 0; $('over').hidden = true; feed('Malam dimulai. Semua galeri disegel sebentar.', 'w'); break;
+    case 'join': if (e.p !== me) feed(nm(e.p) + ' masuk ke kota.', 'w'); break;
+    case 'leave': feed(nm(e.p) + ' pergi, bot menggantikan.', 'w'); break;
+    case 'buy': { const [x, y] = D.lotPos(e.l, v.t), g = D.GALLERIES[e.p]; W.fly(e.k, x, y, g.x, g.y); if (e.p === me) { au.sfx('buy'); W.scrapsAt(x, y, 40, 10, [C.gold, '#fff']); feed(`${D.ART[e.k].n} dikirim ke galerimu. +${rp(D.incomeOf(e.k))}/dtk`, 'g'); } break; }
+    case 'sold': if (e.p === me) feed(`${D.ART[e.k].n} dijual ${rp(D.priceOf(e.k) / 2)} untuk memberi tempat.`, 'w'); break;
+    case 'no': if (e.p === me) { au.sfx('no'); feed(NO[e.m]); } break;
+    case 'swing': au.sfx('swing', e.p === me ? 1 : far(e.p) * .5); break;
+    case 'dash': au.sfx('dash', e.p === me ? 1 : far(e.p) * .4); break;
+    case 'hit': { const [x, y] = at(e.p), n = far(e.p); W.boom(x, y, pick(['PLAK!', 'SOBEK!', 'BUK!', 'KREK!'])); W.scrapsAt(x, y, 50, 14, ['#fff', C.ink, C.red]); if (n > .3) au.sfx('hit', n); if (e.p === me || e.by === me) W.shake = 1; if (e.p === me && navigator.vibrate) navigator.vibrate(60); break; }
+    case 'ink': W.boom(e.x, e.y, 'CPROT!', C.ink, '#fff'); W.scrapsAt(e.x, e.y, 20, 22, [C.ink], 300); au.sfx('ink', far(e.p)); if (e.g === me) feed(`${nm(e.p)} menginjak bom tintamu!`, 'g'); break;
+    case 'trap': if (e.p === me) { au.sfx('lift'); feed(e.kind ? 'Bom tinta terpasang. Hanya kamu yang bisa melihatnya.' : 'Lem terpasang selama 70 detik.', 'w'); } break;
+    case 'expand': if (e.p === me) { au.sfx('buy'); feed('Dua slot pajangan baru terbuka.', 'g'); } break;
+    case 'card': if (e.g === me) { au.sfx('card'); W.shake = .8; cutin(P[e.p][F.look], 'KARTU!', `${D.CARDS[e.m]} — ${nm(e.p)}`, { ms: 1900, mood: 'grin' }); } else if (e.p === me) { au.sfx('card', .8); cutin(P[me][F.look], 'TERKIRIM', D.CARDS[e.m], { sm: 1, ms: 1200 }); } else feed(`${nm(e.p)} menantang ${nm(e.g)}.`); break;
+    case 'show': if (e.p === me) { au.sfx('alarm', .7); feed('Pertunjukan dimulai. Ambil karyanya!', 'g'); } break;
+    case 'cardfail': if (e.p === me) { au.sfx('no'); feed('Kartumu hangus.'); } else if (e.g === me) feed(`Kartu ${nm(e.p)} gagal.`, 'g'); break;
+    case 'lift': if (e.g === me) { au.sfx('alarm'); W.shake = .5; feed(`${nm(e.p)} mengambil ${D.ART[e.k].n}. Kejar!`); } else if (e.p === me) { au.sfx('lift'); feed(`${D.ART[e.k].n} di tanganmu. Bawa pulang!`, 'g'); } break;
+    case 'save': if (e.p === me) { gain(e.r); au.sfx('buy'); W.float(e.x, e.y, `+${e.r} reputasi${e.cash ? ' +' + rp(e.cash) : ''}`); feed(e.g === me ? `${D.ART[e.k].n} selamat!` : `Kamu menghentikan ${nm(e.v)}.`, 'g'); } else if (e.v === me) feed(`Kena! ${D.ART[e.k].n} kembali ke pemiliknya.`); else if (e.g === me) feed(`${nm(e.p)} menyelamatkan ${D.ART[e.k].n} milikmu.`, 'g'); break;
+    case 'steal': { const [x, y] = at(e.p); W.scrapsAt(x, y, 60, 26, [C.gold, '#fff', C.ink], 320); if (e.p === me) { gain(e.r); au.sfx('steal'); W.shake = .5; cutin(P[me][F.look], 'TERCURI!', `${D.ART[e.k].n} jadi milikmu. +${e.r} reputasi${e.cash ? ', +' + rp(e.cash) : ''}`, { gold: 1, mood: 'grin', sm: !e.card, ms: 1500 }); if (step < 9) { step = 9; taught = 1; store.set('taught', 1); } } else if (e.g === me) { au.sfx('no'); feed(`${nm(e.p)} lolos dengan ${D.ART[e.k].n}. Asuransi +${rp(e.ins)}, balas dia!`); } else feed(`${nm(e.p)} mencuri ${D.ART[e.k].n} dari ${nm(e.g)}.`); break; }
+    case 'end': au.sfx('end'); results(e.rank, v, me); break;
+  }
+}
+
+// ---------- Koran hasil ----------
+function results(rank, v, me) {
+  const n = i => nameOf(v.p[i][F.look], v.p[i][F.adj]), top = rank[0], pos = rank.findIndex(r => r.i === me), mine = rank[pos], c = $('photo').getContext('2d');
+  $('cut').replaceChildren(); $('paperdate').textContent = 'Malam ke-' + v.night;
+  $('headline').textContent = pos === 0 ? pick(['Kamu menguasai kota!', 'Seluruh kota jadi galerimu!']) : `${n(top.i)} menguasai kota`;
+  $('story').textContent = pos === 0 ? `Galerimu bernilai ${rp(mine.w)}. Polisi mengaku tidak melihat apa-apa.` : `Galerimu bernilai ${rp(mine.w)} dan berakhir di peringkat ${pos + 1} dari 8.`;
+  $('earn').textContent = `${mine.st} karya dicuri, ${mine.sv} pencurian digagalkan, +${roundRep} reputasi.`;
+  c.fillStyle = C.red; c.fillRect(0, 0, 520, 430); c.fillStyle = '#C41236'; for (let i = 0; i < 14; i++) { c.beginPath(); c.moveTo(260, 240); c.arc(260, 240, 600, i * .4488, i * .4488 + .2244); c.fill(); } dots(c, 0, 200, 520, 430, 18, 7, C.deep, 1); c.save(); c.translate(260, 240); c.rotate(-.05); const b = sticker(bustSprite(v.p[top.i][F.look], 560, { mood: 'grin' }), 10); c.drawImage(b, -b.width / 2, -b.height / 2 + 6); c.restore();
+  $('ranks').replaceChildren(...rank.map((r, i) => { const li = document.createElement('li'); if (r.i === me) li.className = 'me'; for (const [t, x] of [['b', i + 1], ['span', r.i === me ? 'Kamu, ' + n(r.i) : n(r.i)], ['span', rp(r.w)], ['span', r.st + ' curian']]) { const s = document.createElement(t); s.textContent = x; li.append(s); } return li; }));
+  $('again').textContent = G.solo ? 'Main lagi' : 'Tunggu malam berikutnya'; setTimeout(() => { if (play && G.view.ph === 'end') { $('over').hidden = false; $('over').scrollTop = 0; } }, 700);
+}
+
+// ---------- HUD ----------
+let step = 0, hudT = 0, lastTick = -1, shown = 0; const set = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+const cd = (b, s) => { let e = b.querySelector('.cd'); if (s > 0) { if (!e) { e = document.createElement('div'); e.className = 'cd'; b.append(e); } set(e, String(Math.ceil(s))); } else if (e) e.remove(); };
+function hud(v, me, dt) {
+  const p = v.p[me], [x, y] = G.self ? [G.self.x, G.self.y] : [p[F.x], p[F.y]], cash = p[F.cash], GA = v.g[me], carry = p[F.ck] >= 0; W.hot = null; W.hint = null;
+  let bl = -1, bd = D.BUY_REACH, hs = null, hd = D.REACH; v.l.forEach((l, i) => { if (l[0] < 0) return; const [a, b] = D.lotPos(i, v.t), d = Math.hypot(a - x, b - y); if (d < bd) { bd = d; bl = i; } });
+  const gi = D.inGallery(x, y); if (gi >= 0 && gi !== me) v.g[gi].s.forEach((a, s) => { if (!a || a[1] >= 0) return; const [q, r] = D.slotPos(gi, s), d = Math.hypot(q - x, r + 14 - y); if (d < hd) { hd = d; hs = s; } });
+  const near = D.inGallery(x, y, 150), canCard = p[F.card] < 0 && !carry && p[F.cardCd] <= 0 && near >= 0 && near !== me && !(v.sh[near] > 0) && v.g[near].c < 0 && v.g[near].s.some(a => a && a[1] < 0);
+  if (!carry && bl >= 0) W.hot = { l: bl }; else if (!carry && hs !== null) W.hot = { g: gi, s: hs };
+  // Misi pengantar untuk pemain baru
+  const own = GA.s.filter(Boolean).length; if (step === 0 && own >= 2) step = 1; if (step === 1 && v.t > D.OPENING && carry) step = 2; if (step === 2 && !carry) step = 1;
+  let goal = ''; if (step === 0) { goal = 'Pergi ke balai lelang dan beli dua karya. Karya yang dipajang menghasilkan uang.'; if (Math.hypot(x, y) > 320) W.hint = [0, 0]; }
+  else if (step === 1) { if (v.t < D.OPENING + 1) goal = 'Kumpulkan karya dulu. Segel semua galeri sebentar lagi lepas.'; else { goal = near >= 0 && near !== me ? (p[F.card] >= 0 ? 'Bersiap di dekat karya incaranmu, lalu tekan Curi.' : 'Tekan Kartu untuk hadiah 3x lipat, atau langsung Curi.') : 'Sekarang datangi galeri lawan yang ada karyanya.'; if (gi < 0 && p[F.card] < 0) { let b = 1e9; D.GALLERIES.forEach(g => { if (g.i === me || v.sh[g.i] > 0 || !v.g[g.i].s.some(Boolean)) return; const d = Math.hypot(g.x - x, g.y - y); if (d < b) { b = d; W.hint = [g.x + (g.door.s === 'E' ? 300 : g.door.s === 'W' ? -300 : g.door.o), g.y + (g.door.s === 'S' ? 230 : g.door.s === 'N' ? -230 : g.door.o)]; } }); } } }
+  else if (step === 2) goal = 'Bawa pulang ke galerimu. Jangan sampai kena pukul!';
+  hudT -= dt; if (hudT > 0) return; hudT = .08;
+  shown += (cash - shown) * .45; if (Math.abs(cash - shown) < 2) shown = cash; set($('money'), rp(shown));
+  let inc = D.TICKET; GA.s.forEach(a => { if (a && a[1] < 0) inc += D.incomeOf(a[0]); }); set($('inc'), '+' + rp(inc) + '/dtk'); set($('pos'), 'Peringkat ' + (1 + v.p.filter(q => q[F.worth] > p[F.worth]).length));
+  const left = Math.max(0, Math.ceil(v.left)); set($('time'), v.ph === 'main' ? `${left / 60 | 0}:${String(left % 60).padStart(2, '0')}` : 'Selesai'); $('clock').className = left <= 30 ? 'hot' : ''; if (left <= 10 && left !== lastTick && v.ph === 'main') au.sfx('tick'); lastTick = left;
+  const a = $('ba'); let t = 'Beli', s = '', off = true; if (carry) { t = 'Lari!'; } else if (bl >= 0) { const pr = D.priceOf(v.l[bl][0]); t = 'Beli'; s = rp(pr); off = cash < pr; } else if (hs !== null) { t = 'Curi'; s = v.sh[gi] > 0 ? 'disegel' : D.RARITY[D.ART[v.g[gi].s[hs][0]].r].n; off = v.sh[gi] > 0 || p[F.prep] > 0; } else if (gi >= 0 && gi !== me) t = 'Curi';
+  set($('bat'), t); set($('bas'), s); a.classList.toggle('off', off); $('bc').classList.toggle('off', !canCard); $('bh').classList.toggle('off', carry); cd($('bc'), p[F.card] < 0 ? p[F.cardCd] : 0); cd($('bd'), p[F.dashCd]);
+  const home = gi === me; $('shop').hidden = !home || v.ph !== 'main'; if (home) { const c = [Math.max(100, inc * 9), Math.max(160, inc * 14)].map(n => Math.round(n / 10) * 10), ex = D.EXPAND[GA.o]; [...$('shop').children].forEach((b, i) => { const pr = i < 2 ? c[i] : ex; b.hidden = !pr; if (pr) { set(b.children[1], rp(pr)); b.classList.toggle('off', cash < pr); } }); }
+  const S = $('status'); let m = '', bad = false; const th = v.p.findIndex(q => q[F.cg] === me);
+  if (p[F.stun] > 0) { m = 'Kamu tersungkur!'; bad = true; } else if (th >= 0) { m = `${W.name(v.p[th])} membawa kabur karyamu!`; bad = true; } else if (GA.c >= 0) { const q = v.p[GA.c]; m = q[F.prep] > 0 ? `${W.name(q)} datang dalam ${Math.ceil(q[F.prep])}` : `Jaga galerimu! ${Math.ceil(q[F.win])}`; bad = true; } else if (p[F.card] >= 0) m = p[F.prep] > 0 ? `Pertunjukan dimulai dalam ${Math.ceil(p[F.prep])}` : carry ? 'Bawa pulang untuk hadiah 3x!' : `Curi sekarang! ${Math.ceil(p[F.win])}`; else if (carry) m = 'Bawa pulang!';
+  S.hidden = !m; if (m) { set(S, m); S.className = bad ? 'bad' : ''; } $('goal').hidden = !goal; set($('goal'), goal); W.inset.t = m || goal ? 150 : 110; W.inset.b = 40; au.setHeat(carry || th >= 0 || p[F.card] >= 0 || GA.c >= 0 ? 1 : 0);
+}
+
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop); const dt = Math.min(.1, (now - last) / 1000); last = now; if (!play || !G) return;
+  if (!($('dlg').open && G.solo)) { readInput(); G.frame(dt); } if (!play || !G.view) return; const v = G.view, me = G.me; for (const e of G.events()) onEvent(e, v, me); if (!play) return; hud(v, me, dt); W.frame(v, me, dt, G.self);
+}
+addEventListener('resize', () => W.resize());
+document.fonts.load('20px "Bowlby One"'); document.fonts.load('italic 900 20px "Barlow Condensed"');
+menu(); requestAnimationFrame(loop);
+if (location.hostname === 'localhost') window.__pt = { get G() { return G; }, W, F, D };

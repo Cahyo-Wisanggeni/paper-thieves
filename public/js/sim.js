@@ -1,0 +1,309 @@
+// Mesin permainan. Semua uang, curian, dan kepemilikan dihitung di sini:
+// di browser untuk mode solo, di server Cloudflare untuk mode online.
+import * as D from './data.js';
+const { ART, RARITY, GALLERIES, SEATS, priceOf, incomeOf, slotPos, lotPos, inGallery } = D;
+
+// ---------- Navigasi bot ----------
+const CELL = 32, NX = Math.ceil(D.BX * 2 / CELL), NY = Math.ceil(D.BY * 2 / CELL);
+const blocked = new Uint8Array(NX * NY);
+const cellOf = (x, y) => Math.max(0, Math.min(NY - 1, (y + D.BY) / CELL | 0)) * NX + Math.max(0, Math.min(NX - 1, (x + D.BX) / CELL | 0));
+const cx = c => (c % NX + .5) * CELL - D.BX, cy = c => ((c / NX | 0) + .5) * CELL - D.BY;
+for (let c = 0; c < blocked.length; c++) {
+  const b = { x: cx(c), y: cy(c) }; D.collide(b, D.R + 3);
+  if (Math.hypot(b.x - cx(c), b.y - cy(c)) > 1) blocked[c] = 1;
+}
+const NB = [[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]];
+const cache = new Map();
+function openCell(c) {
+  if (!blocked[c]) return c;
+  for (let r = 1; r < 5; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    const x = c % NX + i, y = (c / NX | 0) + j; if (x < 0 || y < 0 || x >= NX || y >= NY) continue;
+    if (!blocked[y * NX + x]) return y * NX + x;
+  }
+  return c;
+}
+function field(goal) {
+  goal = openCell(goal);
+  let f = cache.get(goal); if (f) return f;
+  f = new Uint16Array(NX * NY).fill(65535); f[goal] = 0;
+  let q = [goal];
+  while (q.length) {
+    const nq = [];
+    for (const c of q) {
+      const x = c % NX, y = c / NX | 0;
+      for (const [i, j, w] of NB) {
+        const a = x + i, b = y + j; if (a < 0 || b < 0 || a >= NX || b >= NY) continue;
+        const n = b * NX + a; if (blocked[n] || (i && j && (blocked[y * NX + a] || blocked[b * NX + x]))) continue;
+        if (f[c] + w < f[n]) { f[n] = f[c] + w; nq.push(n); }
+      }
+    }
+    q = nq;
+  }
+  if (cache.size > 90) cache.delete(cache.keys().next().value);
+  cache.set(goal, f); return f;
+}
+function clear(x0, y0, x1, y1) {
+  const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 14);
+  for (let i = 1; i <= n; i++) if (blocked[cellOf(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)]) return false;
+  return true;
+}
+function steer(p, tx, ty) {
+  if (clear(p.x, p.y, tx, ty)) return [tx - p.x, ty - p.y];
+  const f = field(cellOf(tx, ty)); let c = openCell(cellOf(p.x, p.y)), best = c;
+  for (let k = 0; k < 9; k++) {
+    let m = f[c], n = c; const x = c % NX, y = c / NX | 0;
+    for (const [i, j] of NB) { const a = x + i, b = y + j; if (a < 0 || b < 0 || a >= NX || b >= NY) continue; const q = b * NX + a; if ((i && j) && (blocked[y * NX + a] || blocked[b * NX + x])) continue; if (f[q] < m) { m = f[q]; n = q; } }
+    if (n === c) break; c = n;
+    if (k === 0 || clear(p.x, p.y, cx(c), cy(c))) best = c; else break;
+  }
+  return [cx(best) - p.x, cy(best) - p.y];
+}
+
+const dist = (a, x, y) => Math.hypot(a.x - x, a.y - y);
+
+export class Sim {
+  constructor(rand = Math.random) {
+    this.rand = rand; this.uid = 1; this.ev = []; this.night = 0;
+    const looks = [0, 1, 2, 3, 4, 5, 6, 7].sort(() => rand() - .5);
+    this.p = Array.from({ length: SEATS }, (_, i) => ({ i, look: looks[i], adj: rand() * D.ADJ.length | 0, human: false, skill: .35 + rand() * .6, ix: 0, iy: 0 }));
+    this.newRound();
+  }
+  newRound() {
+    this.t = 0; this.phase = 'main'; this.left = D.ROUND; this.night++; this.gv = 1;
+    this.lots = Array.from({ length: D.LOTS }, () => ({ k: this.roll(), life: 25 + this.rand() * 30, wait: 0 }));
+    this.g = GALLERIES.map(() => ({ slots: Array(10).fill(null), open: 6, shield: D.OPENING, card: -1, traps: [], heat: 0 }));
+    for (const p of this.p) {
+      const [hx, hy] = this.homeOf(p.i);
+      Object.assign(p, { x: hx, y: hy, vx: 0, vy: 0, kx: 0, ky: 0, dash: 0, dx: 1, dy: 0, fx: 1, fy: 0, dashCd: 0, hitCd: 0, swing: 0, stun: 0, safe: 0, slow: 0, cash: D.START_CASH, rep: 0, carry: null, chan: null, card: null, cardCd: 0, revenge: -1, steals: 0, stops: 0, goal: null, think: this.rand(), ready: false });
+    }
+    this.emit({ e: 'night', n: this.night });
+  }
+  homeOf(i) { return D.homePos(i); }
+  emit(o) { this.ev.push(o); }
+  roll() {
+    const f = Math.min(1, this.t / D.ROUND * 1.15), w = [72 - 54 * f, 26 + 12 * f, 2 + 32 * f, f < .25 ? 0 : 12 * f];
+    let r = this.rand() * (w[0] + w[1] + w[2] + w[3]), k = 0; while (r > w[k] && k < 3) r -= w[k++];
+    const c = ART.map((a, i) => i).filter(i => ART[i].r === k); return c[this.rand() * c.length | 0];
+  }
+  income(i) { let s = D.TICKET; for (const a of this.g[i].slots) if (a && a.out < 0) s += incomeOf(a.k); return s; }
+  worth(i) { let s = this.p[i].cash; for (const a of this.g[i].slots) if (a) s += priceOf(a.k); return Math.round(s); }
+  trapCost(i, kind) { const v = Math.max(kind ? 160 : 100, this.income(i) * (kind ? 14 : 9)); return Math.round(v / 10) * 10; }
+  has(i) { return this.g[i].slots.some(a => a && a.out < 0); }
+
+  // ---------- Kursi pemain ----------
+  seat(look, adj) {
+    const free = this.p.filter(p => !p.human); if (!free.length) return -1;
+    const p = free.sort((a, b) => this.worth(b.i) - this.worth(a.i))[free.length >> 1];
+    const twin = this.p.find(q => q !== p && !q.human && q.look === look); if (twin) twin.look = p.look;
+    p.human = true; p.look = look; p.adj = adj; p.ix = p.iy = 0; p.goal = null; this.gv++;
+    this.g[p.i].shield = Math.max(this.g[p.i].shield, D.OPENING);
+    this.emit({ e: 'join', p: p.i }); return p.i;
+  }
+  leave(i) { const p = this.p[i]; p.human = false; p.goal = null; p.ix = p.iy = 0; p.adj = this.rand() * D.ADJ.length | 0; this.emit({ e: 'leave', p: i }); }
+  input(i, x, y) { const m = Math.hypot(x, y) || 1, k = m > 1 ? 1 / m : 1; this.p[i].ix = x * k; this.p[i].iy = y * k; }
+
+  // Tempatkan karya baru; bila penuh, jual yang termurah separuh harga.
+  store(i, k) {
+    const g = this.g[i]; this.gv++;
+    for (let s = 0; s < g.open; s++) if (!g.slots[s]) { g.slots[s] = { k, id: this.uid++, out: -1 }; return true; }
+    let low = -1; for (let s = 0; s < g.open; s++) if (g.slots[s].out < 0 && (low < 0 || priceOf(g.slots[s].k) < priceOf(g.slots[low].k))) low = s;
+    if (low < 0 || priceOf(g.slots[low].k) >= priceOf(k)) return false;
+    this.p[i].cash += priceOf(g.slots[low].k) / 2; this.emit({ e: 'sold', p: i, k: g.slots[low].k });
+    g.slots[low] = { k, id: this.uid++, out: -1 }; return true;
+  }
+  canStore(i, k) { const g = this.g[i]; for (let s = 0; s < g.open; s++) { const a = g.slots[s]; if (!a || (a.out < 0 && priceOf(a.k) < priceOf(k))) return true; } return false; }
+  nearLot(p) { let b = -1, bd = D.BUY_REACH; this.lots.forEach((l, i) => { if (l.k < 0) return; const [x, y] = lotPos(i, this.t), d = dist(p, x, y); if (d < bd) { bd = d; b = i; } }); return b; }
+  nearArt(p) {
+    const gi = inGallery(p.x, p.y); if (gi < 0 || gi === p.i) return null; let b = null, bd = D.REACH;
+    this.g[gi].slots.forEach((a, s) => { if (!a || a.out >= 0) return; const [x, y] = slotPos(gi, s), d = dist(p, x, y + 14); if (d < bd) { bd = d; b = { g: gi, s }; } }); return b;
+  }
+  cardTarget(p) {
+    if (p.card || p.carry || p.cardCd > 0) return -1; const gi = inGallery(p.x, p.y, 150);
+    return gi < 0 || gi === p.i || this.g[gi].shield > 0 || this.g[gi].card >= 0 || !this.has(gi) ? -1 : gi;
+  }
+
+  // ---------- Aksi: a=beli/curi h=pukul d=dash c=kartu g=lem i=tinta u=perluas ----------
+  act(i, code, arg) {
+    const p = this.p[i]; if (this.phase !== 'main' || p.stun > 0) return false; const g = this.g[i];
+    if (code === 'a') {
+      if (p.carry) return false;
+      const l = this.nearLot(p);
+      if (l >= 0) {
+        const k = this.lots[l].k, c = priceOf(k);
+        if (p.cash < c) { this.emit({ e: 'no', p: i, m: 'cash' }); return false; }
+        if (!this.canStore(i, k)) { this.emit({ e: 'no', p: i, m: 'full' }); return false; }
+        p.cash -= c; this.store(i, k); this.lots[l].k = -1; this.lots[l].wait = 2.5; this.emit({ e: 'buy', p: i, k, l }); return true;
+      }
+      const a = this.nearArt(p); if (!a || p.chan) return false;
+      if (this.g[a.g].shield > 0) { this.emit({ e: 'no', p: i, m: 'seal' }); return false; }
+      if (p.card && p.card.g === a.g && p.card.prep > 0) { this.emit({ e: 'no', p: i, m: 'prep' }); return false; }
+      p.chan = { ...a, t: 0 }; return true;
+    }
+    if (code === 'h') {
+      if (p.hitCd > 0 || p.carry) return false; p.hitCd = D.HIT_CD; p.swing = .22; p.chan = null;
+      let v = null, bd = 1e9;
+      for (const q of this.p) { if (q === p || q.safe > 0 || q.stun > 0) continue; const d = dist(p, q.x, q.y); if (d < D.HIT_RANGE && d - (q.carry ? 60 : 0) < bd && clear(p.x, p.y, q.x, q.y)) { bd = d - (q.carry ? 60 : 0); v = q; } }
+      this.emit({ e: 'swing', p: i }); if (v) { const d = dist(p, v.x, v.y) || 1; p.fx = (v.x - p.x) / d; p.fy = (v.y - p.y) / d; this.knock(v, p, p.fx, p.fy); } return true;
+    }
+    if (code === 'd') {
+      if (p.dashCd > 0) return false; const m = Math.hypot(p.ix, p.iy); p.dx = m > .1 ? p.ix / m : p.fx; p.dy = m > .1 ? p.iy / m : p.fy;
+      p.dash = p.carry ? D.DASH_TIME * .6 : D.DASH_TIME; p.dashCd = D.DASH_CD; p.chan = null; this.emit({ e: 'dash', p: i }); return true;
+    }
+    if (code === 'c') {
+      const t = this.cardTarget(p); if (t < 0) return false;
+      p.card = { g: t, prep: D.CARD_PREP, left: D.CARD_WINDOW }; this.g[t].card = i; this.g[t].alert = this.rand() < .6; this.gv++;
+      this.emit({ e: 'card', p: i, g: t, m: arg === undefined ? this.rand() * D.CARDS.length | 0 : arg }); return true;
+    }
+    if (inGallery(p.x, p.y) !== i) return false;
+    if (code === 'g' || code === 'i') {
+      const kind = code === 'i' ? 1 : 0, c = this.trapCost(i, kind);
+      if (g.traps.filter(t => t.kind === kind).length >= D.TRAP_MAX) { this.emit({ e: 'no', p: i, m: 'trap' }); return false; }
+      if (p.cash < c) { this.emit({ e: 'no', p: i, m: 'cash' }); return false; }
+      p.cash -= c; g.traps.push({ kind, x: p.x, y: p.y, life: kind ? 1e9 : D.GLUE_LIFE }); this.gv++; this.emit({ e: 'trap', p: i, kind }); return true;
+    }
+    if (code === 'u') {
+      const c = D.EXPAND[g.open]; if (!c) return false; if (p.cash < c) { this.emit({ e: 'no', p: i, m: 'cash' }); return false; }
+      p.cash -= c; g.open += 2; this.gv++; this.emit({ e: 'expand', p: i }); return true;
+    }
+    return false;
+  }
+  knock(v, by, nx, ny) {
+    v.stun = D.STUN; v.safe = D.STUN + D.SAFE; v.kx = nx * 520; v.ky = ny * 520; v.chan = null; v.dash = 0;
+    this.emit({ e: 'hit', p: v.i, by: by ? by.i : -1 });
+    if (v.carry) {
+      const c = v.carry, own = c.g; const a = this.g[own].slots[c.s]; if (a) a.out = -1; this.gv++; v.carry = null;
+      const saver = by || this.p[own], r = c.card ? 30 : 10; saver.rep += r; saver.stops++;
+      let cash = 0; if (saver.i === own) { cash = Math.round(priceOf(c.k) * (c.card ? .2 : .1)); saver.cash += cash; }
+      this.emit({ e: 'save', p: saver.i, v: v.i, g: own, k: c.k, cash, r, x: Math.round(v.x), y: Math.round(v.y) });
+    }
+    if (v.card) this.endCard(v, true);
+  }
+  endCard(p, failed) { if (!p.card) return; this.g[p.card.g].card = -1; this.gv++; if (failed) this.emit({ e: 'cardfail', p: p.i, g: p.card.g }); p.card = null; p.cardCd = D.CARD_CD; }
+  deliver(p) {
+    const c = p.carry, vic = this.p[c.g], gv = this.g[c.g], a = gv.slots[c.s]; p.carry = null; if (!a || a.id !== c.id) return;
+    gv.slots[c.s] = null; this.gv++;
+    const price = priceOf(c.k), rev = p.revenge === c.g; let r = RARITY[ART[c.k].r].rep, cash = 0;
+    if (c.card) { r *= 3; cash = price * .3; } if (rev) { r *= 2; cash += price * .3; p.revenge = -1; }
+    if (!this.store(p.i, c.k)) cash += price / 2;
+    cash = Math.round(cash); p.cash += cash; p.rep += r; p.steals++;
+    const ins = Math.round(price * D.INSURANCE); vic.cash += ins; vic.revenge = p.i; gv.shield = D.SHIELD;
+    this.emit({ e: 'steal', p: p.i, g: c.g, k: c.k, card: c.card ? 1 : 0, rev: rev ? 1 : 0, cash, r, ins });
+    if (p.card) this.endCard(p, false);
+  }
+
+  // ---------- Langkah waktu ----------
+  step(dt) {
+    if (this.phase === 'end') { this.left -= dt; if (this.left <= 0 && this.auto) this.newRound(); return; }
+    this.t += dt; this.left -= dt;
+    if (this.left <= 0) return this.finish();
+    this.lots.forEach(l => { if (l.k < 0) { l.wait -= dt; if (l.wait <= 0) { l.k = this.roll(); l.life = 26 + this.rand() * 26; } } else if ((l.life -= dt) <= 0) { l.k = -1; l.wait = .6; } });
+    this.g.forEach((g, i) => {
+      if (g.shield > 0 && (g.shield -= dt) <= 0) { g.shield = 0; this.gv++; } g.heat = Math.max(0, g.heat - dt);
+      const n = g.traps.length; g.traps = g.traps.filter(t => (t.life -= dt) > 0); if (g.traps.length !== n) this.gv++;
+      this.p[i].cash += this.income(i) * dt;
+    });
+    for (const p of this.p) {
+      for (const k of ['dashCd', 'hitCd', 'swing', 'stun', 'safe', 'cardCd']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
+      if (!p.human) this.bot(p, dt);
+      const m = Math.hypot(p.ix, p.iy); if (m > .15 && p.stun <= 0) { p.fx = p.ix / m; p.fy = p.iy / m; }
+      const gi = inGallery(p.x, p.y); p.slow = 0;
+      if (gi >= 0 && gi !== p.i) for (const t of this.g[gi].traps) {
+        const d = dist(p, t.x, t.y);
+        if (t.kind === 0 && d < D.GLUE_R) p.slow = 1;
+        if (t.kind === 1 && d < D.INK_R && p.safe <= 0) { t.life = 0; this.emit({ e: 'ink', p: p.i, g: gi, x: Math.round(t.x), y: Math.round(t.y) }); this.knock(p, null, 0, 0); }
+      }
+      stepSelf(p, dt);
+      if (p.chan) {
+        const a = this.g[p.chan.g].slots[p.chan.s], [x, y] = slotPos(p.chan.g, p.chan.s);
+        if (!a || a.out >= 0 || p.stun > 0 || dist(p, x, y + 14) > D.REACH + 16) p.chan = null;
+        else if ((p.chan.t += dt) >= D.LIFT) {
+          a.out = p.i; this.gv++; const card = !!(p.card && p.card.g === p.chan.g);
+          p.carry = { g: p.chan.g, s: p.chan.s, id: a.id, k: a.k, card }; p.chan = null; p.safe = Math.max(p.safe, .5); this.emit({ e: 'lift', p: p.i, g: p.carry.g, k: a.k, card: card ? 1 : 0 });
+        }
+      }
+      if (p.card) {
+        if (p.card.prep > 0) { p.card.prep -= dt; if (p.card.prep <= 0) this.emit({ e: 'show', p: p.i, g: p.card.g }); }
+        else if (!(p.carry && p.carry.card) && (p.card.left -= dt) <= 0) this.endCard(p, true);
+      }
+      if (p.carry && inGallery(p.x, p.y) === p.i) this.deliver(p);
+    }
+  }
+  finish() {
+    for (const p of this.p) { if (p.carry) { const a = this.g[p.carry.g].slots[p.carry.s]; if (a) a.out = -1; p.carry = null; } p.card = null; p.chan = null; p.ix = p.iy = 0; }
+    this.phase = 'end'; this.left = D.RESULTS; this.gv++;
+    this.rank = this.p.map(p => ({ i: p.i, w: this.worth(p.i), rep: p.rep, st: p.steals, sv: p.stops })).sort((a, b) => b.w - a.w);
+    this.emit({ e: 'end', rank: this.rank });
+  }
+
+  // ---------- Bot ----------
+  bot(p, dt) {
+    p.think -= dt; const g = this.g[p.i], go = (x, y, near = 10) => { const [a, b] = steer(p, x, y), m = Math.hypot(a, b); if (dist(p, x, y) < near) { p.ix = p.iy = 0; return true; } const s = (.9 + p.skill * .1) / (m || 1); p.ix = a * s; p.iy = b * s; return false; };
+    if (p.stun > 0) { p.ix = p.iy = 0; return; }
+    if (p.chan) { p.ix = p.iy = 0; return; }
+    const foe = this.p.reduce((b, q) => { if (q === p || q.stun > 0 || q.safe > 0) return b; const d = dist(p, q.x, q.y); return !b || d < b.d ? { q, d } : b; }, null);
+    if (p.carry) { const [x, y] = this.homeOf(p.i); go(x, y); if (foe && foe.d < 120 && this.rand() < dt * 3 * p.skill) this.act(p.i, 'd'); return; }
+    // Pencuri membawa karya lewat di dekat bot
+    if (foe && foe.d < D.HIT_RANGE - 8 && p.hitCd <= 0) {
+      const q = foe.q, mine = q.carry && q.carry.g === p.i, intr = inGallery(q.x, q.y) === p.i;
+      if (this.rand() < dt * (mine ? 3 : intr ? .4 + .8 * p.skill : q.carry ? .55 * p.skill : .06)) this.act(p.i, 'h');
+    }
+    const thief = this.p.find(q => q.carry && q.carry.g === p.i);
+    if (thief && dist(p, thief.x, thief.y) < 330 + p.skill * 420) { p.goal = { t: 'chase', q: thief.i }; }
+    else if (g.card >= 0 && g.alert && (!p.goal || p.goal.t !== 'guard') && dist(p, ...this.homeOf(p.i)) < 380 + p.skill * 620) p.goal = { t: 'guard' };
+    if (p.think <= 0 || !p.goal) { p.think = 5 + this.rand() * 5; if (!p.goal || !['chase', 'guard', 'rob'].includes(p.goal.t)) p.goal = this.plan(p); }
+    const o = p.goal;
+    if (o.t === 'chase') {
+      const q = this.p[o.q]; if (!q.carry || q.carry.g !== p.i) { p.goal = null; return; }
+      go(q.x + q.vx * .15, q.y + q.vy * .15, 30); const d = dist(p, q.x, q.y); if (d > 110 && d < 230 && this.rand() < dt * 2 * p.skill) this.act(p.i, 'd'); if (d < 62 && this.rand() < dt * 4) this.act(p.i, 'h');
+    } else if (o.t === 'guard') {
+      if (g.card < 0) { p.goal = null; return; } const q = this.p[g.card];
+      if (inGallery(q.x, q.y, 30) === p.i) { go(q.x, q.y, 34); if (dist(p, q.x, q.y) < 60 && this.rand() < dt * (.5 + 1.3 * p.skill)) this.act(p.i, 'h'); } else go(GALLERIES[p.i].x, GALLERIES[p.i].y, 40);
+    } else if (o.t === 'buy') {
+      const l = this.lots[o.l]; if (l.k !== o.k || p.cash < priceOf(l.k)) { p.goal = null; return; }
+      const [x, y] = lotPos(o.l, this.t); go(x * 1.25, y * 1.25, 26); if (dist(p, x, y) < D.BUY_REACH - 14 && this.rand() < dt * 3) { this.act(p.i, 'a'); p.goal = null; }
+    } else if (o.t === 'home') {
+      const [x, y] = this.homeOf(p.i); if (go(x + o.x, y + o.y, 24)) { if (o.a) this.act(p.i, o.a); p.goal = null; }
+    } else if (o.t === 'rob') {
+      const v = this.g[o.g]; o.time = (o.time || 0) + dt; if (v.shield > 0 || o.time > 34 || (v.card >= 0 && v.card !== p.i)) { p.goal = null; return; }
+      if (!v.slots[o.s] || v.slots[o.s].out >= 0) { const s = this.best(o.g); if (s < 0) { p.goal = null; return; } o.s = s; }
+      if (o.card && !p.card && this.cardTarget(p) === o.g) { this.act(p.i, 'c'); o.card = false; }
+      const [x, y] = slotPos(o.g, o.s), wait = p.card && p.card.g === o.g && p.card.prep > 0;
+      if (wait) { const G = GALLERIES[o.g]; go(G.x * .62 + (o.jx || 0), G.y * .62, 40); } else if (go(x, y + 26, 22)) this.act(p.i, 'a');
+    } else if (go(o.x, o.y, 30)) p.goal = null;
+  }
+  best(gi) { let b = -1; this.g[gi].slots.forEach((a, s) => { if (a && a.out < 0 && (b < 0 || priceOf(a.k) > priceOf(this.g[gi].slots[b].k))) b = s; }); return b; }
+  plan(p) {
+    const g = this.g[p.i], cash = p.cash, r = this.rand(), n = g.slots.filter(Boolean).length;
+    let l = -1; this.lots.forEach((a, i) => { if (a.k >= 0 && priceOf(a.k) <= cash && this.canStore(p.i, a.k) && (l < 0 || priceOf(a.k) > priceOf(this.lots[l].k))) l = i; });
+    const worthIt = l >= 0 && (n < g.open || priceOf(this.lots[l].k) > cash * .12);
+    if (worthIt && r < .8) return { t: 'buy', l, k: this.lots[l].k };
+    if (n >= g.open && D.EXPAND[g.open] && cash > D.EXPAND[g.open] * 1.3) return { t: 'home', x: 0, y: 0, a: 'u' };
+    if (r > .93 && cash > this.trapCost(p.i, 1) * 3) { const d = GALLERIES[p.i].door, v = { N: [d.o, -160], S: [d.o, 165], W: [-225, d.o], E: [225, d.o] }[d.s], [hx, hy] = this.homeOf(p.i); return { t: 'home', x: GALLERIES[p.i].x + v[0] - hx, y: GALLERIES[p.i].y + v[1] - hy, a: this.rand() < .5 ? 'g' : 'i' }; }
+    if (this.t > D.OPENING && !p.card) {
+      let b = null;
+      for (let i = 0; i < SEATS; i++) {
+        if (i === p.i || this.g[i].shield > 0 || this.g[i].card >= 0 || this.g[i].heat > 0) continue; const s = this.best(i); if (s < 0 || !this.canStore(p.i, this.g[i].slots[s].k)) continue;
+        const v = Math.sqrt(priceOf(this.g[i].slots[s].k)) * (i === p.revenge ? 1.8 : 1) * (.5 + this.rand()) / (500 + dist(p, GALLERIES[i].x, GALLERIES[i].y)); if (!b || v > b.v) b = { v, i, s };
+      }
+      if (b) { this.g[b.i].heat = this.p[b.i].human ? 26 : 9; return { t: 'rob', g: b.i, s: b.s, card: p.cardCd <= 0 && this.rand() < .3 + p.skill * .35, jx: this.rand() * 120 - 60 }; }
+    }
+    const a = this.rand() * 6.28; return { t: 'walk', x: Math.cos(a) * 240, y: Math.sin(a) * 230 };
+  }
+
+  // ---------- Potret keadaan untuk dikirim ke layar ----------
+  snap(gvSeen) {
+    const q = Math.round, f = v => q(v * 100) / 100, s = {
+      t: f(this.t), ph: this.phase, left: f(this.left), night: this.night, gv: this.gv,
+      p: this.p.map(p => [q(p.x * 10) / 10, q(p.y * 10) / 10, q(p.vx), q(p.vy), f(p.fx), f(p.fy), p.look, p.adj, p.human ? 1 : 0, q(p.cash), p.rep, p.carry ? p.carry.k : -1, p.carry ? p.carry.g : -1, f(p.stun), f(p.safe), f(p.dashCd), p.swing > 0 ? 1 : 0, p.slow, p.chan ? f(p.chan.t / D.LIFT) : 0, p.card ? p.card.g : -1, p.card ? f(p.card.prep) : 0, p.card ? f(p.card.left) : 0, f(p.cardCd), p.revenge, p.dash > 0 ? 1 : 0, this.worth(p.i)]),
+      l: this.lots.map(l => [l.k, f(l.life)]), sh: this.g.map(g => q(g.shield)),
+    };
+    if (gvSeen !== this.gv) s.g = this.g.map(g => ({ o: g.open, c: g.card, s: g.slots.map(a => a ? [a.k, a.out] : 0), t: g.traps.map(t => [t.kind, q(t.x), q(t.y)]) }));
+    if (this.phase === 'end') s.rank = this.rank;
+    return s;
+  }
+  drain() { const e = this.ev; this.ev = []; return e; }
+}
+export const F = Object.fromEntries('x y vx vy fx fy look adj human cash rep ck cg stun safe dashCd swing slow chan card prep win cardCd revenge dash worth'.split(' ').map((k, i) => [k, i]));
+
+export const speedOf = p => p.stun > 0 ? 0 : (p.carry ? D.CARRY_SPEED : D.SPEED) * (p.slow ? .45 : 1);
+function stepSelf(p, dt) { D.stepBody(p, p.stun > 0 ? 0 : p.ix, p.stun > 0 ? 0 : p.iy, speedOf(p), dt); }
