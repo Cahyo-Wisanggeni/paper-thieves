@@ -51,7 +51,7 @@ export class Room extends DurableObject {
     if (typeof raw !== 'string' || raw.length > 64 || c.tokens < 1) return; c.tokens--;
     let m; try { m = JSON.parse(raw); } catch { return; } if (!Array.isArray(m)) return;
     if (m[0] === 0) { const x = Number(m[2]) / 100, y = Number(m[3]) / 100; if (Number.isFinite(x) && Number.isFinite(y)) this.sim.input(c.seat, x, y); if (Number.isInteger(m[1])) { const p = this.sim.p[c.seat]; c.ack = [m[1], Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]; } }
-    else if (m[0] === 1 && typeof m[1] === 'string' && 'ahdcgiu'.includes(m[1]) && m[1].length === 1) this.sim.act(c.seat, m[1], m[2] === undefined ? undefined : clampInt(m[2], CARDS.length));
+    else if (m[0] === 1 && typeof m[1] === 'string' && 'ahdcgius'.includes(m[1]) && m[1].length === 1) this.sim.act(c.seat, m[1], m[2] === undefined ? undefined : clampInt(m[2], CARDS.length));
   }
 
   start() { if (this.loop) return; this.last = Date.now(); this.acc = 0; this.n = 0; this.ev = []; this.loop = setInterval(() => this.tick(), 33); }

@@ -39,6 +39,8 @@ export function sfx(k, vol = 1) {
   if (k === 'alarm') for (let i = 0; i < 4; i++) tone(i % 2 ? 660 : 880, t + i * .12, .11, .26 * v);
   if (k === 'no') { tone(170, t, .1, .25 * v); tone(130, t + .1, .16, .25 * v); }
   if (k === 'ink') { tone(300, t, .3, .5 * v, 'sine', 50); hiss(t, .25, .5 * v, 500, 'lowpass'); }
+  if (k === 'magic') [74, 81, 86, 93].forEach((n, i) => tone(hz(n), t + i * .045, .22, .16 * v, 'triangle'));
+  if (k === 'roar') { tone(170, t, .5, .5 * v, 'sawtooth', 55); hiss(t, .45, .6 * v, 700, 'lowpass'); }
   if (k === 'tick') tone(1200, t, .04, .14 * v);
   if (k === 'end') [50, 57, 62, 66, 69, 74].forEach(n => tone(hz(n), t, 1.6, .13 * v, 'sawtooth'));
 }

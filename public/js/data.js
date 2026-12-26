@@ -27,7 +27,24 @@ export const incomeOf = k => RARITY[ART[k].r].inc;
 export const LOOKS = [
   { n: 'Rubah', rep: 0 }, { n: 'Kucing', rep: 0 }, { n: 'Gagak', rep: 0 }, { n: 'Kelinci', rep: 0 },
   { n: 'Serigala', rep: 150 }, { n: 'Hantu', rep: 400 }, { n: 'Kancil', rep: 900 }, { n: 'Naga', rep: 1800 },
+  { n: 'Panda', rep: 75 }, { n: 'Kobra', rep: 600 }, { n: 'Monyet', rep: 250 }, { n: 'Harimau', rep: 1300 },
 ];
+// Satu skill per karakter, urutannya sama dengan LOOKS. cd = jeda (detik), hit = tidak bisa dipakai sambil membawa karya.
+export const SKILLS = [
+  { n: 'Tukar', cd: 13, d: 'Bertukar tempat dengan lawan terdekat.' },
+  { n: 'Senyap', cd: 15, d: '5 detik mencuri lebih cepat dan kebal lem serta tinta.' },
+  { n: 'Terbang', cd: 14, d: 'Melompati dinding ke arah depan.' },
+  { n: 'Ngebut', cd: 13, d: 'Lari jauh lebih cepat selama 2,5 detik.' },
+  { n: 'Auman', cd: 15, d: 'Memperlambat semua lawan di sekitar selama 3 detik.' },
+  { n: 'Hilang', cd: 21, d: 'Tidak terlihat lawan selama 3 detik.' },
+  { n: 'Seruduk', cd: 12, hit: 1, d: 'Menerjang lurus dan menjatuhkan siapa pun di jalur.' },
+  { n: 'Api', cd: 15, hit: 1, d: 'Semburan api yang menjatuhkan lawan di depan.' },
+  { n: 'Perisai', cd: 18, d: 'Kebal pukulan dan perangkap selama 2,5 detik.' },
+  { n: 'Hipnotis', cd: 15, d: 'Membuat lawan terdekat diam di tempat selama 1,8 detik.' },
+  { n: 'Pisang', cd: 11, d: 'Menaruh kulit pisang di mana saja. Yang menginjak terpeleset.' },
+  { n: 'Terkam', cd: 14, hit: 1, d: 'Melompat ke lawan terdekat dan menjatuhkannya.' },
+];
+export const BANANA_R = 30, BANANA_LIFE = 25;
 export const ADJ = ['Gesit', 'Senyap', 'Nekat', 'Licik', 'Sobek', 'Kusut', 'Tajam', 'Miring', 'Lipat', 'Bandel', 'Necis', 'Misterius'];
 export const CARDS = [
   'Karyamu jadi milikku malam ini.',
