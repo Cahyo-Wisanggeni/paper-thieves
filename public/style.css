@@ -163,6 +163,9 @@ kbd{display:none}
 }
 @media(orientation:portrait){#over .row{position:sticky;bottom:calc(-24px - var(--sb));margin:0 -20px -22px;padding:8px 20px 14px;background:var(--paper)}}
 
+#count{position:fixed;left:50%;top:25%;transform:translate(-50%,-50%);pointer-events:none;font-size:min(22vh,170px)}
+#count .rs{animation:pop .9s cubic-bezier(.1,.9,.2,1) both}
+@keyframes pop{from{transform:scale(2.1) rotate(-12deg);opacity:0}35%{transform:none;opacity:1}80%{opacity:1}to{transform:scale(.9);opacity:.0}}
 #duel{display:block;width:92px;height:11px;margin:1px auto 3px;padding:2px;background:var(--ink);transform:skewX(-10deg)}
 #duel i{display:block;height:100%;background:var(--gold);transition:width .3s}
 #ev{padding:3px 16px 5px 10px;background:var(--red);color:#fff;font:italic 900 19px/1.1 "Barlow Condensed";clip-path:polygon(0 0,100% 6%,97% 100%,1% 94%)}
@@ -175,7 +178,7 @@ dialog .opt{position:sticky;bottom:calc(-1*clamp(12px,3vh,18px));margin:0;paddin
 dialog .opt .y{flex:1 1 150px;max-width:240px}
 @media(max-width:420px){.chips{gap:5px}.chips b{flex-basis:44px}dialog .chips button{padding:0 10px}}
 #note{margin:0 0 12px;font-size:17px;line-height:1.3}
-@media(max-height:519px){dialog h3{display:inline-block}dialog #code{display:inline-block;width:170px;height:44px;margin:0 0 8px 16px;font-size:22px;vertical-align:middle}dialog .chips{margin-bottom:7px}dialog h3{margin-bottom:8px;font-size:28px}#note{margin-bottom:8px;font-size:16px}#ev{font-size:16px}}
+@media(max-height:519px){dialog h3{display:inline-block}dialog #code{display:inline-block;width:170px;height:44px;margin:0 0 8px 16px;font-size:22px;vertical-align:middle}dialog .chips{margin-bottom:5px}dialog .chips button{min-height:35px;font-size:18px}dialog .opt{padding-top:5px}dialog h3{margin-bottom:8px;font-size:28px}#note{margin-bottom:8px;font-size:16px}#ev{font-size:16px}}
 
 dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100% - 24px);border:0;padding:clamp(14px,3vh,22px) 20px clamp(12px,3vh,18px);background:var(--paper);color:var(--ink);font-size:18px;overflow:auto;touch-action:pan-y;user-select:text}
 dialog::backdrop{background:rgba(21,21,25,.78)}

@@ -16,7 +16,7 @@ Game pencurian galeri seni bergaya potongan kertas untuk laptop dan HP. Main sol
 2. **Kirim kartu** ke galeri lawan. Ia punya 8 detik untuk bersiap, dan hadiahmu jadi 3x lipat.
 3. **Curi** karyanya, lalu bawa pulang sebelum ada yang memukulmu.
 4. **Jaga** galerimu dengan lem, bom tinta, dan pukulan.
-5. Setelah 6 menit, galeri paling berharga menang.
+5. Saat waktu habis, galeri paling berharga menang.
 
 | | Laptop | HP (mendatar) |
 |---|---|---|
@@ -28,6 +28,7 @@ Game pencurian galeri seni bergaya potongan kertas untuk laptop dan HP. Main sol
 ## Fitur
 
 - **Mode bebas dan tim** 2v2, 3v3, atau 4v4. Curian boleh diantar ke galeri teman setim.
+- **Batas waktu:** pilih ronde 3, 6, atau 10 menit. Permainan online selesai setelah 3 malam, dan pemain yang diam 2 menit dikeluarkan.
 - **Kejadian malam:** listrik padam, lelang kilat, dan truk mogok berisi karya mahal.
 - **Buronan:** pemimpin peringkat ditandai, dan mencuri darinya memberi bonus.
 - **Bot tiga tingkat:** Santai, Normal, dan Ganas.

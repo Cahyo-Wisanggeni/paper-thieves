@@ -18,8 +18,8 @@ export class Local {
 
 export class Net {
   constructor(room, look, adj, cb, o = {}) {
-    this.cb = cb; this.view = null; this.buf = []; this.ev = []; this.seq = 0; this.hist = new Map(); this.b = null; this.ix = this.iy = 0; this.sent = 0; this.room = room; this.off = 0;
-    const u = new URL('ws/' + room, location.href); u.hash = ''; u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; for (const [k, v] of Object.entries({ look, adj, k: seatKey(), tm: o.team || 0, bd: o.diff ?? 1, sd: o.side ?? -1 })) u.searchParams.set(k, v);
+    this.cb = cb; this.view = null; this.buf = []; this.ev = []; this.seq = 0; this.hist = new Map(); this.b = null; this.ix = this.iy = 0; this.sent = 0; this.room = room; this.off = 0; this.moved = performance.now();
+    const u = new URL('ws/' + room, location.href); u.hash = ''; u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; for (const [k, v] of Object.entries({ look, adj, k: seatKey(), tm: o.team || 0, bd: o.diff ?? 1, ln: o.len ?? 1, sd: o.side ?? -1 })) u.searchParams.set(k, v);
     this.url = u; this.connect();
   }
   connect() {
@@ -29,7 +29,7 @@ export class Net {
   // Putus di tengah permainan: coba lagi terus selama server masih menjaga kursi kita.
   lost(code) {
     if (this.done) return; const now = performance.now();
-    if (!this.view || code === 4000) { this.done = true; return this.cb.close(this.view ? 'tab' : 'gagal'); }
+    if (!this.view || (code >= 4000 && code < 4003)) { this.done = true; return this.cb.close(this.view ? { 4000: 'tab', 4001: 'selesai', 4002: 'diam' }[code] : 'gagal'); }
     if (!this.off) { this.off = now; this.tries = 0; }
     if (now - this.off > D.HOLD * 1000) { this.done = true; return this.cb.close('putus'); }
     clearTimeout(this.timer); this.timer = setTimeout(() => { if (!this.done) this.connect(); }, Math.min(3000, 300 * 2 ** this.tries++));
@@ -53,6 +53,7 @@ export class Net {
     const a = B[i], b = B[i + 1] || a, k = b === a ? 0 : Math.max(0, Math.min(1, (at - a.at) / (b.at - a.at))), v = { ...this.last };
     v.p = this.last.p.map((p, n) => { const o = p.slice(), q = a.p[n], r = b.p[n]; if (Math.hypot(r[0] - q[0], r[1] - q[1]) < 260) { o[0] = q[0] + (r[0] - q[0]) * k; o[1] = q[1] + (r[1] - q[1]) * k; } return o; }); v.t = this.last.t + (now - this.last.at) / 1000; this.view = v;
     const p = this.last.p[this.me], f = this.off || v.ph !== 'main' || p[F.stun] > 0 || p[F.air] > 0 || (p[F.eff] & 64) > 0, sp = p[F.spd]; D.stepBody(this.b, f ? 0 : this.ix, f ? 0 : this.iy, sp, Math.min(dt, .05)); this.self = { x: this.b.x, y: this.b.y }; v.p[this.me][F.vx] = this.b.vx; v.p[this.me][F.vy] = this.b.vy;
+    if (this.ix || this.iy || v.ph !== 'main') { this.moved = now; this.warned = false; } else if (!this.warned && now - this.moved > (D.AFK - 30) * 1000) { this.warned = true; this.cb.idle(); }
     // Kirim cepat saat arah berubah, jarang saat lurus atau diam.
     const turn = Math.hypot(this.ix - (this.lx || 0), this.iy - (this.ly || 0)), idle = !this.ix && !this.iy, due = turn > .1 || (idle && turn > 0) ? 50 : idle ? 1000 : 160;
     if (now - this.sent > due && this.ws && this.ws.readyState === 1) { this.sent = now; this.lx = this.ix; this.ly = this.iy; const n = ++this.seq; this.hist.set(n, { x: this.b.x, y: this.b.y }); this.ws.send(JSON.stringify([0, n, Math.round(this.ix * 100), Math.round(this.iy * 100)])); }
@@ -60,7 +61,7 @@ export class Net {
   events() { const e = this.ev; this.ev = []; return e; }
   input(x, y) { const m = Math.max(1, Math.hypot(x, y)); this.ix = x / m; this.iy = y / m; }
   act(c, a) {
-    if (!this.ws || this.ws.readyState !== 1) return; this.ws.send(JSON.stringify(a === undefined ? [1, c] : [1, c, a]));
+    if (!this.ws || this.ws.readyState !== 1) return; this.moved = performance.now(); this.warned = false; this.ws.send(JSON.stringify(a === undefined ? [1, c] : [1, c, a]));
     const p = this.last && this.last.p[this.me]; if (c === 'd' && p && p[F.dashCd] <= 0 && p[F.stun] <= 0 && !(p[F.eff] & 80) && !p[F.air] && !(performance.now() - this.dat < (p[F.eff] & 128 ? 380 : D.DASH_CD * 1000))) { this.dat = performance.now(); const m = Math.hypot(this.ix, this.iy); this.b.dx = m > .1 ? this.ix / m : p[F.fx]; this.b.dy = m > .1 ? this.iy / m : p[F.fy]; this.b.dash = p[F.ck] >= 0 ? D.DASH_TIME * .6 : D.DASH_TIME; }
   }
   close() { this.done = true; clearTimeout(this.timer); if (!this.ws) return; if (this.ws.readyState === 1) this.ws.send('[2]'); this.ws.close(); }

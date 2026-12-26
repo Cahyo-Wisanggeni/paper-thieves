@@ -71,6 +71,14 @@ export const EVENTS = [
   { n: 'Truk mogok', t: 45, d: 'Ada karya mahal di truk. Siapa cepat, dia dapat.' },
 ];
 export const TRUCKS = [[-420, -360], [420, 360], [-420, 360], [420, -360]];
+// Batas waktu. Lama satu malam (detik) dan jadwal kejadiannya.
+export const LENGTHS = [
+  { s: 180, n: '3 menit', ev: [[65, 85]] },
+  { s: 360, n: '6 menit', ev: [[95, 115], [210, 240]] },
+  { s: 600, n: '10 menit', ev: [[95, 125], [260, 300], [430, 470]] },
+];
+// Permainan online berhenti setelah sekian malam. Pemain yang diam terlalu lama dikeluarkan.
+export const NIGHTS = 3, AFK = 120;
 export const WANTED_FROM = 75, WANTED_EVERY = 20, HOLD = 45;
 export const ADJ = ['Gesit', 'Senyap', 'Nekat', 'Licik', 'Sobek', 'Kusut', 'Tajam', 'Miring', 'Lipat', 'Bandel', 'Necis', 'Misterius'];
 export const CARDS = [

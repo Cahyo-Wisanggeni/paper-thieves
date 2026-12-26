@@ -1,7 +1,7 @@
 // Server Paper Thieves: satu Durable Object per ruangan, menjalankan mesin yang sama dengan mode solo.
 import { DurableObject } from 'cloudflare:workers';
 import { Sim } from '../public/js/sim.js';
-import { LOOKS, ADJ, CARDS, BOTS, HOLD } from '../public/js/data.js';
+import { LOOKS, ADJ, CARDS, BOTS, HOLD, LENGTHS, NIGHTS, AFK } from '../public/js/data.js';
 import { FILES, VERSION } from './files.gen.js';
 
 const clampInt = (v, n) => { v = Number(v); return Number.isInteger(v) && v >= 0 && v < n ? v : 0; };
@@ -40,14 +40,14 @@ export class Room extends DurableObject {
     if (!this.sim) {
       // Ruang publik memakai mode dari namanya. Ruang teman memakai pilihan orang pertama yang masuk.
       const pub = url.pathname.match(/\/tim([234])-/), own = url.pathname.startsWith('/ws/r-'), team = pub ? +pub[1] : own ? clampInt(q('tm'), 5) : 0;
-      this.sim = new Sim(Math.random, { team: team === 1 ? 0 : team, diff: own && q('bd') !== null ? clampInt(q('bd'), BOTS.length) : 1 }); this.sim.auto = true;
+      this.sim = new Sim(Math.random, { team: team === 1 ? 0 : team, diff: own && q('bd') !== null ? clampInt(q('bd'), BOTS.length) : 1, len: own && q('ln') !== null ? clampInt(q('ln'), LENGTHS.length) : 1, nights: NIGHTS }); this.sim.auto = true;
     }
     // Sambungan lama milik pemain yang sama dilepas dulu, lalu kursinya dipakai lagi.
     if (token) for (const [old, o] of this.clients) if (o.token === token) { this.drop(old, o); try { old.close(4000, 'diganti'); } catch { /* sudah mati */ } }
     const h = this.held.get(token); this.held.delete(token);
     const seat = h && this.sim.back(h.seat) ? h.seat : this.sim.seat(clampInt(q('look'), LOOKS.length), clampInt(q('adj'), ADJ.length), q('sd') === '0' ? 0 : q('sd') === '1' ? 1 : -1);
     if (seat < 0) { ws.send('{"full":1}'); ws.close(1000, 'penuh'); return new Response(null, { status: 101, webSocket: client }); }
-    const c = { seat, token, ack: [0, 0, 0], gv: -1, tokens: 60 }; this.clients.set(ws, c);
+    const c = { seat, token, moved: Date.now(), ack: [0, 0, 0], gv: -1, tokens: 60 }; this.clients.set(ws, c);
     ws.addEventListener('message', e => this.message(c, e.data));
     const bye = () => this.drop(ws, c);
     ws.addEventListener('close', () => { bye(); try { ws.close(); } catch { /* sudah tertutup */ } }); ws.addEventListener('error', bye);
@@ -65,19 +65,25 @@ export class Room extends DurableObject {
   message(c, raw) {
     if (typeof raw !== 'string' || raw.length > 64 || c.tokens < 1) return; c.tokens--;
     let m; try { m = JSON.parse(raw); } catch { return; } if (!Array.isArray(m)) return;
-    if (m[0] === 0) { const x = Number(m[2]) / 100, y = Number(m[3]) / 100; if (Number.isFinite(x) && Number.isFinite(y)) this.sim.input(c.seat, x, y); if (Number.isInteger(m[1])) { const p = this.sim.p[c.seat]; c.ack = [m[1], Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]; } }
-    else if (m[0] === 1 && typeof m[1] === 'string' && 'ahdcgius'.includes(m[1]) && m[1].length === 1) this.sim.act(c.seat, m[1], m[2] === undefined ? undefined : clampInt(m[2], CARDS.length));
+    if (m[0] === 0) { const x = Number(m[2]) / 100, y = Number(m[3]) / 100; if (Number.isFinite(x) && Number.isFinite(y)) { this.sim.input(c.seat, x, y); if (x || y) c.moved = Date.now(); } if (Number.isInteger(m[1])) { const p = this.sim.p[c.seat]; c.ack = [m[1], Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]; } }
+    else if (m[0] === 1 && typeof m[1] === 'string' && 'ahdcgius'.includes(m[1]) && m[1].length === 1) { c.moved = Date.now(); this.sim.act(c.seat, m[1], m[2] === undefined ? undefined : clampInt(m[2], CARDS.length)); }
     else if (m[0] === 2) c.left = true;
   }
 
   start() { if (this.loop) return; this.last = Date.now(); this.acc = 0; this.n = 0; this.ev = []; this.loop = setInterval(() => this.tick(), 33); }
   stop() { clearInterval(this.loop); this.loop = null; this.sim = null; this.held.clear(); }
 
+  finish() { const all = [...this.clients.keys()]; this.clients.clear(); this.stop(); for (const ws of all) try { ws.close(4001, 'selesai'); } catch { /* sudah mati */ } }
+
   tick() {
     const now = Date.now(); this.acc = Math.min(.25, this.acc + (now - this.last) / 1000); this.last = now;
     for (const [t, h] of this.held) if (now > h.until) { this.held.delete(t); this.sim.leave(h.seat); }
     if (!this.clients.size && !this.held.size) return this.stop();
     while (this.acc >= 1 / 30) { this.sim.step(1 / 30); this.acc -= 1 / 30; }
+    // Batas waktu: setelah malam terakhir ruangan ditutup, dan pemain yang diam terlalu lama dikeluarkan.
+    if (this.sim.done) return this.finish();
+    if (this.sim.phase === 'main') for (const [ws, c] of this.clients) if (now - c.moved > AFK * 1000) { c.left = true; this.drop(ws, c); try { ws.close(4002, 'diam'); } catch { /* sudah mati */ } }
+    if (!this.sim) return;
     for (const c of this.clients.values()) { c.tokens = Math.min(60, c.tokens + 1.4); }
     this.ev.push(...this.sim.drain()); if (this.n++ % 2) return;
     const lean = JSON.stringify(this.sim.snap(this.sim.gv)); let full; const ev = this.ev.length ? ',"e":' + JSON.stringify(this.ev) : ''; this.ev = [];

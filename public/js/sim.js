@@ -65,15 +65,16 @@ const dist = (a, x, y) => Math.hypot(a.x - x, a.y - y);
 
 export class Sim {
   // team: 0 = bebas, 2-4 = jumlah pemain per tim. diff: 0 santai, 1 normal, 2 ganas.
-  constructor(rand = Math.random, { team = 0, diff = 1 } = {}) {
-    this.team = team; this.diff = diff; this.lv = D.BOTS[diff]; this.rand = rand; this.uid = 1; this.ev = []; this.night = 0;
+  // len: indeks D.LENGTHS. nights: jumlah malam sebelum permainan selesai, 0 = tanpa batas.
+  constructor(rand = Math.random, { team = 0, diff = 1, len = 1, nights = 0 } = {}) {
+    this.len = D.LENGTHS[len]; this.nights = nights; this.done = false; this.team = team; this.diff = diff; this.lv = D.BOTS[diff]; this.rand = rand; this.uid = 1; this.ev = []; this.night = 0;
     const looks = D.LOOKS.map((l, i) => i).sort(() => rand() - .5);
     this.p = Array.from({ length: SEATS }, (_, i) => ({ i, look: looks[i], adj: rand() * D.ADJ.length | 0, human: false, held: false, off: !!team && !D.TEAMS[team].flat().includes(i), team: team ? +D.TEAMS[team][1].includes(i) : i, skill: this.lv.skill[0] + rand() * this.lv.skill[1], ix: 0, iy: 0 }));
     this.newRound();
   }
   newRound() {
-    this.t = 0; this.phase = 'main'; this.left = D.ROUND; this.night++; this.gv = 1; this.bn = []; this.bm = []; this.evn = null; this.loot = null; this.wanted = -1; this.wt = 0;
-    const ks = [0, 1, 2].sort(() => this.rand() - .5); this.sched = [{ at: 95 + this.rand() * 20, k: ks[0] }, { at: 210 + this.rand() * 30, k: ks[1] }];
+    this.t = 0; this.phase = 'main'; this.left = this.len.s; this.night++; this.gv = 1; this.bn = []; this.bm = []; this.evn = null; this.loot = null; this.wanted = -1; this.wt = 0;
+    const ks = [0, 1, 2].sort(() => this.rand() - .5); this.sched = this.len.ev.map(([a, b], i) => ({ at: a + this.rand() * (b - a), k: ks[i] }));
     this.lots = Array.from({ length: D.LOTS }, () => ({ k: this.roll(), life: 25 + this.rand() * 30, wait: 0 }));
     this.g = GALLERIES.map(() => ({ slots: Array(10).fill(null), open: 6, shield: D.OPENING, card: -1, traps: [], heat: 0, hack: 0 }));
     for (const p of this.p) {
@@ -272,7 +273,7 @@ export class Sim {
 
   // ---------- Langkah waktu ----------
   step(dt) {
-    if (this.phase === 'end') { this.left -= dt; if (this.left <= 0 && this.auto) this.newRound(); return; }
+    if (this.phase === 'end') { this.left -= dt; if (this.left <= 0 && this.auto) { if (this.nights && this.night >= this.nights) this.done = true; else this.newRound(); } return; }
     this.t += dt; this.left -= dt;
     if (this.left <= 0) return this.finish();
     this.events(dt);
@@ -407,7 +408,7 @@ export class Sim {
   // ---------- Potret keadaan untuk dikirim ke layar ----------
   snap(gvSeen) {
     const q = Math.round, f = v => q(v * 100) / 100, s = {
-      t: f(this.t), ph: this.phase, left: f(this.left), night: this.night, gv: this.gv,
+      t: f(this.t), ph: this.phase, left: f(this.left), night: this.night, nn: this.nights, gv: this.gv,
       p: this.p.map(p => [q(p.x * 10) / 10, q(p.y * 10) / 10, q(p.vx), q(p.vy), f(p.fx), f(p.fy), p.look, p.adj, p.human ? 1 : 0, q(p.cash), p.rep, p.carry ? p.carry.k : -1, p.carry ? p.carry.g : -1, f(p.stun), f(p.safe), f(p.dashCd), p.swing > 0 ? 1 : 0, p.slow, p.chan ? f(p.chan.t / D.LIFT) : 0, p.card ? p.card.g : -1, p.card ? f(p.card.prep) : 0, p.card ? f(p.card.left) : 0, f(p.cardCd), p.revenge, p.dash > 0 ? 1 : 0, this.worth(p.i), f(p.skCd), p.leap ? f(p.leap.t / p.leap.T) || .01 : 0, (p.boost > 0) | (p.quiet > 0) << 1 | (p.hide > 0) << 2 | (p.guard > 0) << 3 | (p.root > 0) << 4 | (p.howl > 0) << 5 | (p.charge > 0) << 6 | (p.flow > 0) << 7, q(speedOf(p)), p.tp, p.team, p.off ? 1 : 0, p.held ? 1 : 0]),
       m: this.team, d: this.diff, w: this.wanted, x: this.evn ? [this.evn.k, q(this.evn.left), this.evn.x, this.evn.y] : 0, o: this.loot ? [this.loot.k, q(this.loot.x), q(this.loot.y), this.loot.by] : 0,
       k: this.bm.map(b => [q(b.x0 + (b.x - b.x0) * Math.min(1, b.t / D.BOMB_FLY)), q(b.y0 + (b.y - b.y0) * Math.min(1, b.t / D.BOMB_FLY)), f(b.t), b.o]),
